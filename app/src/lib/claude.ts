@@ -1,11 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import type { ConceptGeneration, VideoConcept } from "./types";
+import type { ConceptGeneration, PostFormat, SlideTextMode, VideoConcept } from "./types";
+import { SHOT_SECONDS } from "./cost";
 
 // Bump on any change to the layers below. Major = behavioural/safety,
 // minor = logic/output, patch = tone. Stamped onto every Video row.
-export const CONCEPT_PROMPT_VERSION = "8.2.0";
+export const CONCEPT_PROMPT_VERSION = "8.4.0";
 
 /**
  * Generous on purpose. Adaptive thinking spends from the same budget as the
@@ -54,9 +55,11 @@ function assertNotTruncated(stopReason: string | null, what: string) {
 }
 
 const SceneSchema = z.object({
-  durationSec: z.number().describe("Seconds this scene is on screen"),
+  durationSec: z.number().describe("Seconds this scene is on screen. 0 for a carousel slide."),
   visualPrompt: z.string().describe("Prompt for a STILL image generator. No camera motion, no text."),
-  dialogue: z.string().describe("What she says to camera in this shot. Empty string if she does not speak in it."),
+  dialogue: z.string().describe("What she says to camera in this shot. Empty string if she does not speak in it, and always empty on a carousel."),
+  headline: z.string().describe("CAROUSEL ONLY: the large words on this slide. Empty string on a reel."),
+  body: z.string().describe("CAROUSEL ONLY: the supporting line under the headline, or an empty string. Always empty on a reel."),
 });
 
 const ConceptSchema = z.object({
@@ -291,10 +294,10 @@ listing, so any design detail the listing does not state will be invented.
 // ---------------------------------------------------------------------------
 const PERSONA_CONTRACT_BASE = `# PRODUCTION CONTRACT (the renderer enforces these)
 
-Each scene becomes ONE generated 10-second video shot featuring the SAME recurring
+Each scene becomes ONE generated ${SHOT_SECONDS}-second video shot featuring the SAME recurring
 character. The character is supplied separately as reference images.
 
-- Write EXACTLY {{SHOTS}} scenes. Each MUST have durationSec of 10. Total is {{TOTAL}} seconds.
+- Write EXACTLY {{SHOTS}} scenes. Each MUST have durationSec of ${SHOT_SECONDS}. Total is {{TOTAL}} seconds.
 - visualPrompt describes a moving shot: the setting, her wardrobe, what she physically
   does, camera framing, time of day, lighting and mood. Motion is expected and wanted.
 - CONTINUITY IS THE DEFAULT. Scene 1 establishes the location, lighting, framing and
@@ -310,7 +313,10 @@ character. The character is supplied separately as reference images.
   render as garbled glyphs. Captions are added automatically from the voiceover.
 {{SPEECH}}
 - voiceoverScript contains spoken words only. No stage directions, no scene labels,
-  no emoji, no hashtags.`;
+  no emoji, no hashtags.
+- Set 'headline' and 'body' to empty strings on every scene. They exist for carousel
+  slides and have no meaning in a reel; filling them in puts words on screen that
+  nothing in this pipeline will ever render.`;
 
 const STILLS_CONTRACT = `# PRODUCTION CONTRACT (the renderer enforces these)
 
@@ -330,7 +336,104 @@ Each scene becomes ONE still image with a slow Ken Burns pan applied afterwards.
   second reel is about 50 words. Count before you answer: audio that overruns the scenes
   gets truncated.
 - voiceoverScript contains spoken words only. No stage directions, no scene labels, no
-  emoji, no hashtags.`;
+  emoji, no hashtags.
+- Set 'headline' and 'body' to empty strings on every scene. They are carousel fields
+  and have no meaning here.`;
+
+const CAROUSEL_CONTRACT_BASE = `# PRODUCTION CONTRACT (the renderer enforces these)
+
+This is an Instagram CAROUSEL, not a reel. There is no video, no audio and no
+assembly step. Each scene becomes ONE still image slide that the viewer swipes to,
+featuring the SAME recurring character, who is supplied separately as reference
+images.
+
+- Write EXACTLY {{SLIDES}} scenes. One scene is one slide.
+- Set durationSec to 0 on every scene. A slide is held as long as the reader holds it.
+- Set 'dialogue' to an empty string on every scene. Nobody speaks - this is read.
+- Set voiceoverScript to an empty string. Set musicMood to an empty string. A carousel
+  has no audio track, and inventing one produces fields the pipeline will discard.
+
+A carousel is READ, not watched. The words carry the argument and the picture supports
+them - the opposite weighting to a reel.
+
+- 'headline' is the large text on the slide. It is the slide's whole job. Six to ten
+  words, written to be understood at a glance while scrolling.
+- 'body' is one supporting line, up to about twenty words, or an empty string when the
+  headline stands alone. Do not use it to restate the headline.
+- 'visualPrompt' describes the picture only. It is a single frozen moment: her pose,
+  what she is doing with the product, setting, lighting, framing and mood. No camera
+  movement, no "then she...", no sequence inside one slide.
+
+Structure across the set:
+- Slide 1 must earn the swipe. Make a claim, pose a question or show a result. Never
+  open with a title card or a greeting - "Hi guys" loses the reader before slide 2.
+- Each middle slide carries exactly ONE idea. A slide making two points is two slides.
+- The last slide is the call to action, and it is the only slide that asks for anything.
+- The set must read as one argument in order. A reader who swipes straight to the last
+  slide should still understand the offer.
+
+Continuity, exactly as on a reel:
+- Slide 1 establishes the location, lighting and her outfit. Every later slide keeps ALL
+  of those identical and changes only her pose, what she holds, and the framing. State
+  the same location, lighting and outfit wording in every slide's visualPrompt - the
+  generator drifts the moment a detail is left unsaid.
+- Change her outfit or location ONLY when the argument requires it, for example a
+  deliberate before-and-after. If you do, say so in assumptions.
+- Do NOT describe her face, age, ethnicity, hair or build anywhere. Her identity is
+  supplied separately and describing it fights the reference.
+- Vertical 4:5 portrait composition. That is the tallest aspect Instagram will show in
+  feed without cropping, so it is the most screen a carousel can occupy.
+{{TEXTMODE}}`;
+
+/**
+ * Where the slide copy ends up.
+ *
+ * Only the composition half of this lives in the concept. The instruction that
+ * actually asks the generator to draw the words is written later, in flow.ts,
+ * from the headline and body fields - so flipping this toggle rebuilds the
+ * package without spending another concept generation.
+ */
+const SLIDE_TEXT_EMBEDDED = `
+Text is BURNED INTO the image by the generator:
+- Compose every slide with deliberate empty space for the headline - a plain wall, sky,
+  floor or shallow-focus background across the upper third, or down one side. A slide
+  composed edge to edge leaves the words nowhere to go and they land on her face.
+- Say in visualPrompt where that clear area is, for example "upper third is an unbroken
+  pale wall, well clear of her head".
+- Do NOT write the headline text itself into visualPrompt. The words are added to the
+  prompt automatically from the 'headline' and 'body' fields. Writing them twice makes
+  the generator render them twice.
+- Keep headlines SHORT here. Every extra word is another chance for the generator to
+  misspell something, and a mangled letter means re-rendering the slide.`;
+
+const SLIDE_TEXT_SEPARATE = `
+Text is overlaid AFTERWARDS in a design tool, not generated:
+- Put NO text, letters, signage, logos, numbers or brand marks in visualPrompt. Image
+  models render text as garbled glyphs, and here they do not need to: the words are
+  added later as real type.
+- Still compose for the words. Leave the upper third and the lower fifth uncluttered so
+  a headline and a page indicator have somewhere to sit without covering the product.
+- Because the type is set by hand, a headline can run slightly longer than it could if
+  the generator were drawing it - but a scrolling reader still will not read a sentence.`;
+
+/**
+ * The deliverable is a carousel, but the reference analysed upstream was a
+ * reel and every Layer 3 variant is written in terms of one. Left unsaid, the
+ * model reports the mismatch as a pipeline fault instead of translating across
+ * it, which is the same failure mode the NO CLIENT BRIEF block exists to stop.
+ */
+const CAROUSEL_FORMAT_NOTE = `# THE DELIVERABLE IS A CAROUSEL
+
+Where a rule above says "reel", read it as "carousel post". The brand rules, product
+rules and prohibitions all apply unchanged - only the output format differs.
+
+Any reference reel supplied with this run is still useful, but only for its hook
+mechanics, its angle and the order it makes its points in. Do not try to reproduce its
+shots as slides, and do not treat its being a video as a conflict worth raising in
+ambiguities. Translating a reel's structure into a carousel is the job, not a problem
+with the inputs.
+
+The 'hook' field is slide 1's headline, word for word.`;
 
 /**
  * Appended whenever she speaks on camera.
@@ -373,10 +476,10 @@ are Hindi. Spelling is the only control over pronunciation. These are requiremen
  * there are - and whether she talks changes where the audio comes from.
  */
 function personaContract(targetSeconds: number, speaking: boolean): string {
-  const shots = Math.max(1, Math.round(targetSeconds / 10));
+  const shots = Math.max(1, Math.round(targetSeconds / SHOT_SECONDS));
   const speech = speaking
     ? `- She SPEAKS TO CAMERA. Give every scene a 'dialogue' line: the exact words she says,
-  at most 25 words per 10-second shot so it is never rushed. Write it the way she talks,
+  at most ${Math.floor(SHOT_SECONDS * 2.4)} words per ${SHOT_SECONDS}-second shot so it is never rushed. Write it the way she talks,
   not the way copy is written.
 - Dialogue must flow continuously across the scenes as one spoken piece. Do not restate
   the same point in two scenes.
@@ -385,13 +488,25 @@ function personaContract(targetSeconds: number, speaking: boolean): string {
   same words as dialogue, without the phonetic spelling the pronunciation rules ask for.`
     : `- She does not speak on camera. Leave every 'dialogue' field as an empty string.
 - voiceoverScript is narration laid over the footage, roughly 2.5 words per second,
-  so about ${Math.round(shots * 8 * 2.4)} words for ${shots * 10} seconds. Count before answering.`;
+  so about ${Math.round(shots * SHOT_SECONDS * 2.4)} words for ${shots * SHOT_SECONDS} seconds. Count before answering.`;
 
   const base = PERSONA_CONTRACT_BASE.replace("{{SHOTS}}", String(shots))
-    .replace("{{TOTAL}}", String(shots * 10))
+    .replace("{{TOTAL}}", String(shots * SHOT_SECONDS))
     .replace("{{SPEECH}}", speech);
 
   return speaking ? `${base}\n\n${HINGLISH_CONTRACT}` : base;
+}
+
+/**
+ * Slide count is chosen directly rather than derived, because a carousel has
+ * no duration to divide: the reader decides how long a slide is on screen.
+ */
+function carouselContract(slideCount: number, textMode: SlideTextMode): string {
+  const slides = Math.min(20, Math.max(2, Math.round(slideCount)));
+  return CAROUSEL_CONTRACT_BASE.replace("{{SLIDES}}", String(slides)).replace(
+    "{{TEXTMODE}}",
+    textMode === "embedded" ? SLIDE_TEXT_EMBEDDED : SLIDE_TEXT_SEPARATE
+  );
 }
 
 export type RenderMode = "stills" | "persona";
@@ -417,10 +532,16 @@ export interface ConceptRequest {
    */
   productImageCount?: number;
   renderMode: RenderMode;
-  /** Drives shot count: each generated shot is a fixed 8 seconds. */
+  /** Reel or carousel. Swaps the production contract wholesale. Defaults to reel. */
+  format?: PostFormat;
+  /** Drives shot count: each generated shot is a fixed 8 seconds. Reel only. */
   targetSeconds?: number;
-  /** When true she talks to camera and Veo generates her speech. */
+  /** When true she talks to camera and Veo generates her speech. Reel only. */
   speaking?: boolean;
+  /** How many slides the carousel has. Carousel only. */
+  slideCount?: number;
+  /** Whether slide copy is generated into the image or overlaid later. */
+  slideTextMode?: SlideTextMode;
 }
 
 /**
@@ -440,9 +561,14 @@ export function conceptSystemPrompt(req: ConceptRequest): string {
     product,
     productImageCount = 0,
     renderMode,
+    format = "reel",
     targetSeconds = 24,
     speaking = false,
+    slideCount = 6,
+    slideTextMode = "separate",
   } = req;
+
+  const carousel = format === "carousel";
 
   const hasBrief = Boolean(brief?.trim());
   const hasBrand = Boolean(globalBrand?.trim());
@@ -458,7 +584,14 @@ export function conceptSystemPrompt(req: ConceptRequest): string {
       : referenceAnalysis
         ? LAYER_3_INPUT_RULES
         : LAYER_3_PROMPT_RULES,
-    renderMode === "persona" ? personaContract(targetSeconds, speaking) : STILLS_CONTRACT,
+    carousel
+      ? carouselContract(slideCount, slideTextMode)
+      : renderMode === "persona"
+        ? personaContract(targetSeconds, speaking)
+        : STILLS_CONTRACT,
+    // Sits after the contract so it corrects the Layer 3 wording the model has
+    // just read, rather than being contradicted by it.
+    carousel ? CAROUSEL_FORMAT_NOTE : "",
     // Only when something is actually being sold. These rules carry the brand
     // redaction requirement and, as importantly, the instruction not to block
     // merely because a render approximates the item.
@@ -570,19 +703,35 @@ export function conceptsToMarkdown(gen: ConceptGeneration): string {
 
   const body = gen.concepts
     .map((c: VideoConcept, i: number) => {
+      // A carousel has no durations, no voiceover and no music. Printing those
+      // headings with empty values reads as a generation that came back broken.
+      const carousel = c.scenes.some((s) => (s.headline ?? "").trim());
+
       const scenes = c.scenes
-        .map((s, j) => `${j + 1}. **${s.durationSec}s** — ${s.visualPrompt}`)
+        .map((s, j) =>
+          carousel
+            ? [
+                `${j + 1}. **${s.headline}**`,
+                (s.body ?? "").trim() ? `   ${s.body}` : "",
+                `   _${s.visualPrompt}_`,
+              ]
+                .filter(Boolean)
+                .join("\n")
+            : `${j + 1}. **${s.durationSec}s** — ${s.visualPrompt}`
+        )
         .join("\n");
 
       return [
         `## ${i + 1}. ${c.title}`,
         `**Hook:** ${c.hook}`,
-        `**Voiceover**\n\n${c.voiceoverScript}`,
-        `**Scenes**\n\n${scenes}`,
+        carousel ? "" : `**Voiceover**\n\n${c.voiceoverScript}`,
+        `**${carousel ? "Slides" : "Scenes"}**\n\n${scenes}`,
         `**Caption**\n\n${c.caption}`,
         `**Hashtags:** ${c.hashtags.map((h) => `#${h}`).join(" ")}`,
-        `**Music:** ${c.musicMood}`,
-      ].join("\n\n");
+        carousel ? "" : `**Music:** ${c.musicMood}`,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
     })
     .join("\n\n---\n\n");
 
@@ -611,6 +760,14 @@ const ReviseSchema = z.object({
   dialogue: z.string().describe(
     "The revised spoken line, or the original unchanged. Empty string if she does not speak " +
     "in this shot and did not before."
+  ),
+  headline: z.string().describe(
+    "CAROUSEL ONLY: the revised headline for this slide, or the original unchanged. " +
+    "Empty string on a reel."
+  ),
+  body: z.string().describe(
+    "CAROUSEL ONLY: the revised supporting line, or the original unchanged. Empty string " +
+    "on a reel, and empty when the headline stands alone."
   ),
   changed: z.array(z.string()).describe(
     "What you actually changed, one short line each. Empty when nothing changed."
@@ -660,6 +817,45 @@ Only the shot you are given, and only its visualPrompt and dialogue.
 - Never write a brand name, a label or any real person's name into visualPrompt or
   dialogue. Generators refuse real people's names, and many brands carry a founder's.`;
 
+/**
+ * The reel contract above assumes finished video either side and a caption
+ * track timed off the dialogue. Neither is true of a carousel, and both of
+ * its tightest rules - the 15% word budget and the ban on text in the frame -
+ * are actively wrong for a slide whose whole job is its words.
+ */
+const REVISE_CAROUSEL_CONTRACT = `# ROLE
+
+You are revising ONE slide of an Instagram carousel that has already been generated. The
+operator has the other slides as finished images and is not going to re-generate them.
+They want to re-generate this slide alone and have the set still read as one argument.
+
+# WHAT YOU MAY CHANGE
+
+Only the slide you are given, and only its visualPrompt, headline and body.
+
+# HARD CONSTRAINTS
+
+- The revised slide must sit among its neighbours invisibly. The location, furniture,
+  time of day, lighting, her outfit, hair and jewellery must stay exactly as the
+  surrounding slides describe them, in the same wording. Reusing the phrasing is the
+  point: the generator invents a new room the moment a detail is reworded.
+- Her pose, what she holds, the framing, and the slide's words are yours to change.
+- Keep this slide's job in the argument. If it was the hook it stays the hook; if it was
+  the call to action it still closes. The set must still read in order.
+- The headline stays a headline: six to ten words, readable at a glance. There is no
+  spoken-word budget here, but a slide that needs a paragraph is a failed slide.
+- Leave 'dialogue' as an empty string. Nobody speaks in a carousel.
+- If honouring the feedback would require changing a locked detail or a neighbouring
+  slide, set applied to false and explain why. Do not quietly widen the edit.
+- Do NOT describe her face, age, ethnicity, hair or build. Her identity is supplied
+  separately as a reference image, and describing it fights the reference.
+- Do NOT write the headline text into visualPrompt. That field describes the picture.
+  Where the words get drawn into the image, that is assembled downstream from the
+  headline and body fields.
+- Never write a brand name, a label or any real person's name into visualPrompt,
+  headline or body. Generators refuse real people's names, and many brands carry a
+  founder's.`;
+
 export interface ReviseRequest {
   concept: VideoConcept;
   /** 0-based index into concept.scenes. */
@@ -668,6 +864,7 @@ export interface ReviseRequest {
   feedback: string;
   product?: string;
   speaking: boolean;
+  format?: PostFormat;
 }
 
 export interface ReviseResult {
@@ -675,6 +872,8 @@ export interface ReviseResult {
   notApplicableReason: string;
   visualPrompt: string;
   dialogue: string;
+  headline: string;
+  body: string;
   changed: string[];
   otherShotsAffected: number[];
   continuityRisks: string[];
@@ -689,7 +888,8 @@ export interface ReviseResult {
  * still reads into the next one, without seeing the shots around it.
  */
 export async function reviseShot(req: ReviseRequest): Promise<ReviseResult> {
-  const { concept, shotIndex, feedback, product, speaking } = req;
+  const { concept, shotIndex, feedback, product, speaking, format = "reel" } = req;
+  const carousel = format === "carousel";
 
   const scene = concept.scenes[shotIndex];
   if (!scene) throw new Error(`Shot ${shotIndex + 1} is not in this concept`);
@@ -701,8 +901,9 @@ export async function reviseShot(req: ReviseRequest): Promise<ReviseResult> {
   const client = new Anthropic({ apiKey });
 
   const system = [
-    REVISE_CONTRACT,
-    speaking ? HINGLISH_CONTRACT : "",
+    carousel ? REVISE_CAROUSEL_CONTRACT : REVISE_CONTRACT,
+    // Pronunciation rules only matter for words that get spoken aloud.
+    !carousel && speaking ? HINGLISH_CONTRACT : "",
   ]
     .filter(Boolean)
     .join("\n\n---\n\n");
@@ -711,27 +912,40 @@ export async function reviseShot(req: ReviseRequest): Promise<ReviseResult> {
   // this shot has to match, not material to be improved.
   const timeline = concept.scenes
     .map((s, i) => {
+      const unit = carousel ? "Slide" : "Shot";
       const label =
         i === shotIndex
-          ? `## Shot ${i + 1} - THE SHOT YOU ARE REVISING`
-          : `## Shot ${i + 1} - ALREADY RENDERED, FIXED`;
-      return [
-        label,
-        `Duration: ${s.durationSec}s`,
-        `Visual: ${s.visualPrompt}`,
-        s.dialogue ? `Dialogue: ${s.dialogue}` : `Dialogue: (silent)`,
-      ].join("\n");
+          ? `## ${unit} ${i + 1} - THE ${unit.toUpperCase()} YOU ARE REVISING`
+          : `## ${unit} ${i + 1} - ALREADY ${carousel ? "GENERATED" : "RENDERED"}, FIXED`;
+      return carousel
+        ? [
+            label,
+            `Headline: ${s.headline ?? ""}`,
+            (s.body ?? "").trim() ? `Body: ${s.body}` : `Body: (none)`,
+            `Visual: ${s.visualPrompt}`,
+          ].join("\n")
+        : [
+            label,
+            `Duration: ${s.durationSec}s`,
+            `Visual: ${s.visualPrompt}`,
+            s.dialogue ? `Dialogue: ${s.dialogue}` : `Dialogue: (silent)`,
+          ].join("\n");
     })
     .join("\n\n");
 
   const wordCount = (scene.dialogue ?? "").trim().split(/\s+/).filter(Boolean).length;
 
   const userTurn = [
-    `# THE REEL\n\nTitle: ${concept.title}\nHook: ${concept.hook}`,
-    `# THE TIMELINE\n\n${timeline}`,
+    `# THE ${carousel ? "CAROUSEL" : "REEL"}\n\nTitle: ${concept.title}\nHook: ${concept.hook}`,
+    `# THE ${carousel ? "SET, IN ORDER" : "TIMELINE"}\n\n${timeline}`,
     product ? `# PRODUCT BEING ADVERTISED\n\n${product}` : "",
-    `# OPERATOR FEEDBACK ON SHOT ${shotIndex + 1}\n\n${feedback.trim()}`,
-    `# BUDGET\n\nThe original line is ${wordCount} words. Stay within 15% of that.`,
+    `# OPERATOR FEEDBACK ON ${carousel ? "SLIDE" : "SHOT"} ${shotIndex + 1}\n\n${feedback.trim()}`,
+    // The word budget exists because dialogue drives caption timing. A slide
+    // has no timeline to overrun, so imposing one here would block edits for
+    // a reason that does not apply.
+    carousel
+      ? ""
+      : `# BUDGET\n\nThe original line is ${wordCount} words. Stay within 15% of that.`,
   ]
     .filter(Boolean)
     .join("\n\n---\n\n");

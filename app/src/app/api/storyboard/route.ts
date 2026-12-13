@@ -5,7 +5,7 @@ import { editImage, composeImage, generateSceneImage } from "@/lib/video/visuals
 import { personaReferences } from "@/lib/video/produce";
 import { scrapeProducts, downloadProductImages, productsVisualBrief } from "@/lib/product";
 import { readCharacter, characterVisualBlock, preservationBlock } from "@/lib/character";
-import type { VideoConcept } from "@/lib/types";
+import type { PostFormat, VideoConcept } from "@/lib/types";
 
 export const maxDuration = 600;
 
@@ -30,6 +30,7 @@ export async function POST(request: Request) {
     typeof body.shotIndex === "number" ? body.shotIndex : undefined;
   const overridePrompt: string | undefined = body.prompt;
   const draftId: string = body.draftId || uuid().slice(0, 8);
+  const format: PostFormat = body.format === "carousel" ? "carousel" : "reel";
 
   const dir = path.join(process.cwd(), "public", "reels", draftId);
 
@@ -69,8 +70,12 @@ export async function POST(request: Request) {
 
         const shots: { index: number; imageUrl: string; prompt: string }[] = [];
 
+        // A carousel is posted at 4:5, so previewing it at 9:16 would show a
+        // composition Instagram is going to crop.
         const framing =
-          "Vertical 9:16 portrait composition, photorealistic, cinematic lighting.";
+          format === "carousel"
+            ? "Vertical 4:5 portrait composition, photorealistic, natural lighting."
+            : "Vertical 9:16 portrait composition, photorealistic, cinematic lighting.";
         const locks = preservationBlock({ character, product: productText, target: "image" });
         const anchorPath = path.join(dir, "shot0.png");
 

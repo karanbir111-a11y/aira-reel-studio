@@ -67,12 +67,13 @@ async function waitForFileActive(fileName: string, maxWaitMs = 120000): Promise<
   throw new Error(`Gemini file ${fileName} did not become ACTIVE within ${maxWaitMs / 1000}s`);
 }
 
-export async function analyzeVideo(
-  fileUri: string,
-  mimeType: string,
-  analysisPrompt: string,
-  maxRetries = 3
-): Promise<string> {
+type Part =
+  | { text: string }
+  | { fileData: { fileUri: string; mimeType: string } }
+  | { inlineData: { mimeType: string; data: string } };
+
+/** One generateContent call with the retry behaviour both analysers rely on. */
+async function generate(parts: Part[], maxRetries: number): Promise<string> {
   const key = getApiKey();
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
@@ -80,17 +81,7 @@ export async function analyzeVideo(
       const response = await fetch(`${GEMINI_GENERATE_URL}?key=${key}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                { fileData: { fileUri, mimeType } },
-                { text: analysisPrompt },
-              ],
-            },
-          ],
-        }),
+        body: JSON.stringify({ contents: [{ role: "user", parts }] }),
       });
 
       if (!response.ok) {
@@ -117,4 +108,55 @@ export async function analyzeVideo(
   }
 
   throw new Error("Gemini analysis failed after retries");
+}
+
+export async function analyzeVideo(
+  fileUri: string,
+  mimeType: string,
+  analysisPrompt: string,
+  maxRetries = 3
+): Promise<string> {
+  return generate(
+    [{ fileData: { fileUri, mimeType } }, { text: analysisPrompt }],
+    maxRetries
+  );
+}
+
+export interface InlineImage {
+  data: Buffer;
+  mimeType: string;
+}
+
+/**
+ * A carousel reference is a handful of stills, not a file, so the slides go
+ * inline as base64 rather than through the Files API - the upload-and-poll
+ * round trip only earns its keep on something video-sized.
+ *
+ * Slides are numbered in the prompt because the order carries the argument:
+ * an analysis that cannot say which beat landed on which slide is useless for
+ * planning a new one.
+ */
+export async function analyzeImages(
+  images: InlineImage[],
+  analysisPrompt: string,
+  caption?: string,
+  maxRetries = 3
+): Promise<string> {
+  if (!images.length) throw new Error("No slides to analyse");
+
+  const parts: Part[] = [];
+  images.forEach((img, i) => {
+    parts.push({ text: `Slide ${i + 1} of ${images.length}:` });
+    parts.push({
+      inlineData: { mimeType: img.mimeType, data: img.data.toString("base64") },
+    });
+  });
+  if (caption?.trim()) {
+    // On a carousel the caption does work the slides do not - it usually
+    // carries the hook's payoff and the CTA.
+    parts.push({ text: `The post's caption reads:\n\n${caption.trim()}` });
+  }
+  parts.push({ text: analysisPrompt });
+
+  return generate(parts, maxRetries);
 }

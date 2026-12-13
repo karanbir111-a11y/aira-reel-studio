@@ -16,11 +16,13 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  estimateConcepts, estimateStoryboard, estimateVideo, RATES, money,
+  estimateConcepts, estimateStoryboard, estimateVideo, estimateCarousel,
+  RATES, money, SHOT_SECONDS,
 } from "@/lib/cost";
 import { FlowRunSheet } from "@/components/flow-run-sheet";
 import type {
   Config, ConceptGeneration, VideoConcept, Draft, DraftShot, FlowPackage,
+  PostFormat, SlideTextMode,
 } from "@/lib/types";
 
 type Stage =
@@ -75,12 +77,14 @@ async function readStream(res: Response, onEvent: (e: Record<string, unknown>) =
 /** Select will not accept an empty value, so "no brief" needs a sentinel. */
 const NO_CONFIG = "__none__";
 
-const STEPS: { id: Stage; label: string }[] = [
-  { id: "brief", label: "Brief" },
-  { id: "concepts", label: "Concepts" },
-  { id: "storyboard", label: "Storyboard" },
-  { id: "flow", label: "Flow package" },
-];
+function stepsFor(format: PostFormat): { id: Stage; label: string }[] {
+  return [
+    { id: "brief", label: "Brief" },
+    { id: "concepts", label: "Concepts" },
+    { id: "storyboard", label: format === "carousel" ? "Preview slides" : "Storyboard" },
+    { id: "flow", label: format === "carousel" ? "Slide prompts" : "Flow package" },
+  ];
+}
 
 export default function CreatePage() {
   const [configs, setConfigs] = useState<Config[]>([]);
@@ -94,9 +98,17 @@ export default function CreatePage() {
   const [productImages, setProductImages] = useState<string[]>([]);
   const [imageBusy, setImageBusy] = useState(false);
   const uploadRef = useRef<HTMLInputElement>(null);
-  const [targetSeconds, setTargetSeconds] = useState(30);
+  /** Local URLs under /references - screenshots of a carousel to learn from. */
+  const [referenceImages, setReferenceImages] = useState<string[]>([]);
+  const [refImageBusy, setRefImageBusy] = useState(false);
+  const refUploadRef = useRef<HTMLInputElement>(null);
+  const [format, setFormat] = useState<PostFormat>("reel");
+  const [targetSeconds, setTargetSeconds] = useState(32);
   const [speaking, setSpeaking] = useState(true);
+  const [slideCount, setSlideCount] = useState(6);
+  const [slideTextMode, setSlideTextMode] = useState<SlideTextMode>("separate");
   const [override, setOverride] = useState(false);
+  const carousel = format === "carousel";
 
   const [stage, setStage] = useState<Stage>("brief");
   const [steps, setSteps] = useState<string[]>([]);
@@ -212,6 +224,38 @@ export default function CreatePage() {
     }
   }
 
+  /**
+   * Screenshots of someone else's carousel. Kept apart from product images:
+   * these are read for structure and never reproduced, whereas a product image
+   * is handed to the renderer as the item to draw.
+   */
+  async function uploadReferenceImages(files: FileList | null) {
+    if (!files?.length) return;
+    setRefImageBusy(true);
+    setError("");
+    try {
+      const form = new FormData();
+      for (const file of Array.from(files)) form.append("files", file);
+      const res = await fetch("/api/reference-images", { method: "POST", body: form });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not upload those images");
+      setReferenceImages((p) => [...p, ...data.images]);
+      if (data.failed?.length) setError(data.failed.join("; "));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRefImageBusy(false);
+      if (refUploadRef.current) refUploadRef.current.value = "";
+    }
+  }
+
+  function removeReferenceImage(url: string) {
+    setReferenceImages((p) => p.filter((u) => u !== url));
+    fetch(`/api/reference-images?url=${encodeURIComponent(url)}`, { method: "DELETE" }).catch(
+      () => {}
+    );
+  }
+
   function removeProductImage(url: string) {
     setProductImages((p) => p.filter((u) => u !== url));
     // Best effort: the list is what the pipeline reads, so a file left behind
@@ -237,8 +281,9 @@ export default function CreatePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           references: liveRefs, prompt, productUrls: liveProductUrls, productImages,
+          referenceImages,
           configName: brief, renderMode: "persona",
-          targetSeconds, speaking,
+          format, targetSeconds, speaking, slideCount, slideTextMode,
         }),
       });
       await readStream(res, (e) => {
@@ -269,7 +314,8 @@ export default function CreatePage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          concept, productUrls: liveProductUrls, draftId: draftId || undefined, shotIndex, prompt: overridePrompt,
+          concept, productUrls: liveProductUrls, draftId: draftId || undefined, shotIndex,
+          prompt: overridePrompt, format,
         }),
       });
       await readStream(res, (e) => {
@@ -336,6 +382,7 @@ export default function CreatePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           concept, draftId: draftId || undefined, productUrls: liveProductUrls, productImages,
+          format, slideTextMode,
         }),
       });
       if (!res.ok) throw new Error((await res.json()).error ?? "Could not build the package");
@@ -355,6 +402,9 @@ export default function CreatePage() {
           productImages,
           targetSeconds,
           speaking,
+          format,
+          slideCount,
+          slideTextMode,
           concept,
           flow: pkg,
         }),
@@ -381,6 +431,7 @@ export default function CreatePage() {
     });
   }
 
+  const STEPS = stepsFor(format);
   const activeStep = stage === "working" || stage === "producing"
     ? stage === "producing" ? "storyboard" : "brief"
     : stage;
@@ -419,11 +470,11 @@ export default function CreatePage() {
       {stage === "brief" && (
         <Card className="p-6 space-y-6">
           <div className="space-y-2">
-            <Label>Reference reels <span className="text-muted-foreground font-normal">(optional)</span></Label>
+            <Label>Reference posts <span className="text-muted-foreground font-normal">(optional)</span></Label>
             {references.map((ref, i) => (
               <div key={i} className="flex gap-2">
                 <Input
-                  placeholder="me.sanvii  or  instagram.com/reel/ABC123"
+                  placeholder="me.sanvii  ·  instagram.com/reel/ABC123  ·  instagram.com/p/ABC123"
                   value={ref}
                   onChange={(e) =>
                     setReferences((r) => r.map((v, j) => (j === i ? e.target.value : v)))
@@ -442,9 +493,80 @@ export default function CreatePage() {
                 <Plus className="h-4 w-4 mr-1.5" />Add another
               </Button>
               <span className="text-xs text-muted-foreground">
-                A handle uses their top reel of the last 60 days. Each reference adds{" "}
+                A reel is read for its structure, a carousel link slide by slide. A handle
+                uses their top reel of the last 60 days. Each reference adds up to{" "}
                 {money(RATES.videoAnalysis)} — one strong reference usually beats several.
               </span>
+            </div>
+          </div>
+
+          {/* ---------------- reference carousel screenshots ---------------- */}
+          <div className="space-y-2">
+            <Label>
+              Reference screenshots{" "}
+              <span className="text-muted-foreground font-normal">(optional)</span>
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              For a carousel a link cannot reach — a private account, something you saved,
+              a Pinterest board, or a layout you mocked up yourself. Upload the slides in
+              reading order; they are analysed as one post, not one each, because the
+              running order is most of what a carousel is doing.
+            </p>
+
+            {referenceImages.length > 0 && (
+              <div className="flex gap-2 flex-wrap pt-1">
+                {referenceImages.map((url, i) => (
+                  <div key={url} className="relative">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={url}
+                      alt=""
+                      className="h-24 w-16 object-cover rounded border border-border"
+                    />
+                    <span className="absolute bottom-0 left-0 rounded-tr rounded-bl bg-background/85 px-1 text-[10px] tabular-nums">
+                      {i + 1}
+                    </span>
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      className="absolute -top-2 -right-2 h-6 w-6"
+                      onClick={() => removeReferenceImage(url)}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <input
+                ref={refUploadRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/avif"
+                multiple
+                className="hidden"
+                onChange={(e) => uploadReferenceImages(e.target.files)}
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={refImageBusy}
+                onClick={() => refUploadRef.current?.click()}
+              >
+                {refImageBusy ? (
+                  <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                ) : (
+                  <Upload className="h-4 w-4 mr-1.5" />
+                )}
+                Upload screenshots
+              </Button>
+              {referenceImages.length > 0 && (
+                <span className="text-xs text-muted-foreground">
+                  {referenceImages.length} slide{referenceImages.length > 1 ? "s" : ""} — read
+                  as one reference, adds {money(RATES.carouselAnalysis)}.
+                </span>
+              )}
             </div>
           </div>
 
@@ -588,33 +710,97 @@ export default function CreatePage() {
             </div>
           </div>
 
+          <div className="space-y-2 max-w-sm">
+            <Label>Format</Label>
+            <Select value={format} onValueChange={(v) => setFormat(v as PostFormat)}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="reel">Reel — video, rendered in Flow</SelectItem>
+                <SelectItem value="carousel">Carousel — still slides to swipe</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              {carousel
+                ? "Slides only. No shots, no voiceover, no assembly — you get one image prompt per slide and post them straight to Instagram."
+                : "Shots animated in Flow, then assembled here into one vertical video."}
+            </p>
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label>Length</Label>
-              <Select value={String(targetSeconds)} onValueChange={(v) => setTargetSeconds(Number(v))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="20">20s — 2 shots</SelectItem>
-                  <SelectItem value="30">30s — 3 shots</SelectItem>
-                  <SelectItem value="40">40s — 4 shots</SelectItem>
-                  <SelectItem value="50">50s — 5 shots</SelectItem>
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">Each shot is a fixed 10 seconds.</p>
-            </div>
-            <div className="space-y-2">
-              <Label>Audio</Label>
-              <Select value={speaking ? "speaks" : "voiceover"} onValueChange={(v) => setSpeaking(v === "speaks")}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="speaks">She speaks to camera (lip-synced)</SelectItem>
-                  <SelectItem value="voiceover">Voiceover over footage</SelectItem>
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                {speaking ? "Her voice is generated per shot and locked to her identity." : "A narrator track is laid over silent footage."}
-              </p>
-            </div>
+            {carousel ? (
+              <>
+                <div className="space-y-2">
+                  <Label>Slides</Label>
+                  <Select value={String(slideCount)} onValueChange={(v) => setSlideCount(Number(v))}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {[3, 4, 5, 6, 7, 8, 10].map((n) => (
+                        <SelectItem key={n} value={String(n)}>
+                          {n} slides{n === 6 ? " — a good default" : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Slide 1 earns the swipe, the last one is the call to action, and each
+                    one in between carries a single idea.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label>Slide text</Label>
+                  <Select
+                    value={slideTextMode}
+                    onValueChange={(v) => setSlideTextMode(v as SlideTextMode)}
+                  >
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="separate">I&apos;ll overlay it myself</SelectItem>
+                      <SelectItem value="embedded">Generate it into the image</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    {slideTextMode === "embedded"
+                      ? "The prompt asks Flow to draw the words in the frame. One paste per slide — but check the spelling, and a wording change means re-generating."
+                      : "Images come out clean and you get the copy separately for Canva. Crisp type, and you can reword without re-generating."}
+                  </p>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <Label>Length</Label>
+                  <Select value={String(targetSeconds)} onValueChange={(v) => setTargetSeconds(Number(v))}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {/* Derived, not hardcoded: these labels claimed 2 shots for 20s
+                          back when a shot was 10 seconds, and silently lied for every
+                          run after Veo pinned it to 8. */}
+                      {[2, 3, 4, 5, 6].map((n) => (
+                        <SelectItem key={n} value={String(n * SHOT_SECONDS)}>
+                          {n * SHOT_SECONDS}s — {n} shot{n > 1 ? "s" : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Each shot is a fixed {SHOT_SECONDS} seconds — Veo will not render another length.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label>Audio</Label>
+                  <Select value={speaking ? "speaks" : "voiceover"} onValueChange={(v) => setSpeaking(v === "speaks")}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="speaks">She speaks to camera (lip-synced)</SelectItem>
+                      <SelectItem value="voiceover">Voiceover over footage</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    {speaking ? "Her voice is generated per shot and locked to her identity." : "A narrator track is laid over silent footage."}
+                  </p>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="space-y-2 max-w-sm">
@@ -640,12 +826,16 @@ export default function CreatePage() {
             <Button onClick={runConcepts}
               disabled={
                 !liveRefs.length && !prompt.trim() && !liveProductUrls.length &&
-                !productImages.length
+                !productImages.length && !referenceImages.length
               }>
               <Wand2 className="h-4 w-4 mr-1.5" />Generate concepts
             </Button>
             <span className="text-xs text-muted-foreground">
-              about {money(estimateConcepts(liveRefs.length))} · video is costed later, before you commit
+              about{" "}
+              {money(estimateConcepts(liveRefs.length, referenceImages.length ? 1 : 0))} ·{" "}
+              {carousel
+                ? `slide images are generated in Flow, so nothing else is billed here`
+                : "video is costed later, before you commit"}
             </span>
           </div>
         </Card>
@@ -714,7 +904,9 @@ export default function CreatePage() {
                 <div className="text-sm font-medium">{c.title}</div>
                 <div className="text-xs text-muted-foreground mt-2 line-clamp-3">{c.hook}</div>
                 <div className="text-xs text-muted-foreground mt-3">
-                  {c.scenes.length} shots · {c.scenes.reduce((s, x) => s + x.durationSec, 0)}s
+                  {carousel
+                    ? `${c.scenes.length} slides`
+                    : `${c.scenes.length} shots · ${c.scenes.reduce((s, x) => s + x.durationSec, 0)}s`}
                 </div>
               </Card>
             ))}
@@ -736,29 +928,93 @@ export default function CreatePage() {
                   : <p className="text-sm">{concept.hook}</p>}
               </div>
 
-              <div className="space-y-2">
-                <Label>Voiceover</Label>
-                {editing
-                  ? <Textarea rows={4} value={concept.voiceoverScript}
-                      onChange={(e) => updateConcept({ voiceoverScript: e.target.value })} />
-                  : <p className="text-sm text-muted-foreground">{concept.voiceoverScript}</p>}
-              </div>
+              {/* A carousel has no audio at all, so this field stays empty and
+                  showing it reads as a generation that came back broken. */}
+              {!carousel && (
+                <div className="space-y-2">
+                  <Label>Voiceover</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Narration track and on-screen captions. Lines Aira speaks on camera are
+                    separate — edit those per shot below, or Flow will not hear this change.
+                  </p>
+                  {editing
+                    ? <Textarea rows={4} value={concept.voiceoverScript}
+                        onChange={(e) => updateConcept({ voiceoverScript: e.target.value })} />
+                    : <p className="text-sm text-muted-foreground">{concept.voiceoverScript}</p>}
+                </div>
+              )}
 
               <div className="space-y-2">
-                <Label>Shots</Label>
+                <Label>{carousel ? "Slides" : "Shots"}</Label>
+                {carousel && (
+                  <p className="text-xs text-muted-foreground">
+                    The headline is what the slide actually says — it carries the post.
+                    The line under it describes the picture behind the words.
+                  </p>
+                )}
                 {concept.scenes.map((s, i) => (
                   <div key={i} className="flex gap-3 items-start">
-                    <Badge variant="secondary" className="mt-1 shrink-0">{s.durationSec}s</Badge>
-                    {editing ? (
-                      <Textarea rows={2} value={s.visualPrompt}
-                        onChange={(e) =>
-                          updateConcept({
-                            scenes: concept.scenes.map((x, j) =>
-                              j === i ? { ...x, visualPrompt: e.target.value } : x),
-                          })} />
-                    ) : (
-                      <p className="text-sm text-muted-foreground">{s.visualPrompt}</p>
-                    )}
+                    <Badge variant="secondary" className="mt-1 shrink-0">
+                      {carousel ? i + 1 : `${s.durationSec}s`}
+                    </Badge>
+                    <div className="flex-1 space-y-1.5">
+                      {/* Headline first: on a carousel the words are the content and
+                          the image is the backdrop, the reverse of a reel. */}
+                      {carousel && (editing ? (
+                        <>
+                          <Input value={s.headline ?? ""}
+                            placeholder="Headline — the large words on this slide"
+                            onChange={(e) =>
+                              updateConcept({
+                                scenes: concept.scenes.map((x, j) =>
+                                  j === i ? { ...x, headline: e.target.value } : x),
+                              })} />
+                          <Input value={s.body ?? ""}
+                            placeholder="Supporting line (optional)"
+                            onChange={(e) =>
+                              updateConcept({
+                                scenes: concept.scenes.map((x, j) =>
+                                  j === i ? { ...x, body: e.target.value } : x),
+                              })} />
+                        </>
+                      ) : (
+                        <>
+                          {(s.headline ?? "").trim() && (
+                            <p className="text-sm font-medium">{s.headline}</p>
+                          )}
+                          {(s.body ?? "").trim() && <p className="text-sm">{s.body}</p>}
+                        </>
+                      ))}
+
+                      {editing ? (
+                        <Textarea rows={2} value={s.visualPrompt}
+                          placeholder={carousel ? "The picture on this slide" : undefined}
+                          onChange={(e) =>
+                            updateConcept({
+                              scenes: concept.scenes.map((x, j) =>
+                                j === i ? { ...x, visualPrompt: e.target.value } : x),
+                            })} />
+                      ) : (
+                        <p className="text-sm text-muted-foreground">{s.visualPrompt}</p>
+                      )}
+
+                      {/* scene.dialogue, NOT concept.voiceoverScript, is what buildFlow
+                          turns into `she looks at the camera and says: "..."`. Without an
+                          editor here, an edit to the voiceover above changes the TTS track
+                          and the captions but never reaches the prompt pasted into Flow,
+                          so the rendered clip keeps saying the original line. */}
+                      {carousel ? null : editing ? (
+                        <Textarea rows={1} value={s.dialogue ?? ""}
+                          placeholder="Spoken on camera in this shot (leave empty for no dialogue)"
+                          onChange={(e) =>
+                            updateConcept({
+                              scenes: concept.scenes.map((x, j) =>
+                                j === i ? { ...x, dialogue: e.target.value } : x),
+                            })} />
+                      ) : (s.dialogue ?? "").trim() ? (
+                        <p className="text-sm">&ldquo;{s.dialogue}&rdquo;</p>
+                      ) : null}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -766,15 +1022,17 @@ export default function CreatePage() {
               <div className="flex items-center gap-3 border-t border-border pt-4">
                 <Button onClick={buildFlow} disabled={flowBusy}>
                   {flowBusy ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Copy className="h-4 w-4 mr-1.5" />}
-                  Get Flow package
+                  {carousel ? "Get slide prompts" : "Get Flow package"}
                 </Button>
                 <Button variant="outline" onClick={() => runStoryboard()}
                   disabled={!generation.productionRecommended && !override}>
-                  <Images className="h-4 w-4 mr-1.5" />Build storyboard here
+                  <Images className="h-4 w-4 mr-1.5" />
+                  {carousel ? "Preview slides here" : "Build storyboard here"}
                 </Button>
                 <span className="text-xs text-muted-foreground">
-                  Flow package is free · generating stills here costs{" "}
-                  {money(estimateStoryboard(shotCount))}
+                  {carousel ? "Slide prompts are" : "Flow package is"} free · generating{" "}
+                  {carousel ? "previews" : "stills"} here costs{" "}
+                  {money(carousel ? estimateCarousel(shotCount) : estimateStoryboard(shotCount))}
                 </span>
                 <Button variant="ghost" size="sm" onClick={() => setStage("brief")}>Back</Button>
               </div>
@@ -787,8 +1045,9 @@ export default function CreatePage() {
       {stage === "storyboard" && concept && (
         <div className="space-y-4">
           <Card className="p-4 text-sm">
-            Approve every shot to unlock video. Regenerating a still costs{" "}
-            {money(RATES.geminiImage)} — video costs {money(estimateVideo(1))} a shot, so fix it here.
+            {carousel
+              ? `These are local previews so you can judge the set before taking it to Flow. Regenerating one costs ${money(RATES.geminiImage)}.`
+              : `Approve every shot to unlock video. Regenerating a still costs ${money(RATES.geminiImage)} — video costs ${money(estimateVideo(1))} a shot, so fix it here.`}
           </Card>
 
           {generation && !generation.productionRecommended && (
@@ -846,20 +1105,27 @@ export default function CreatePage() {
           </div>
 
           <Card className="p-4 flex flex-wrap items-center gap-3">
-            <Button
-              onClick={runProduce}
-              disabled={!allApproved || (!!generation && !generation.productionRecommended && !override)}
-            >
-              <Clapperboard className="h-4 w-4 mr-1.5" />Animate here ({money(estimateVideo(shots.length))})
-            </Button>
+            {/* Animating is a reel-only path. A carousel slide is already the
+                finished asset, so this button would turn a done deliverable
+                into a Veo bill. */}
+            {!carousel && (
+              <Button
+                onClick={runProduce}
+                disabled={!allApproved || (!!generation && !generation.productionRecommended && !override)}
+              >
+                <Clapperboard className="h-4 w-4 mr-1.5" />Animate here ({money(estimateVideo(shots.length))})
+              </Button>
+            )}
             <Button onClick={buildFlow} disabled={!allApproved || flowBusy}>
               {flowBusy ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Copy className="h-4 w-4 mr-1.5" />}
-              Get Flow package
+              {carousel ? "Get slide prompts" : "Get Flow package"}
             </Button>
             <span className="text-xs text-muted-foreground">
               {!allApproved
-                ? `Approve all ${shots.length} shots to unlock`
-                : "Flow package is free — prompts and stills to paste into Flow yourself"}
+                ? `Approve all ${shots.length} ${carousel ? "slides" : "shots"} to unlock`
+                : carousel
+                  ? "Slide prompts are free — paste them into Flow to generate the final images"
+                  : "Flow package is free — prompts and stills to paste into Flow yourself"}
             </span>
             <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setStage("concepts")}>
               Back to concepts
@@ -885,19 +1151,26 @@ export default function CreatePage() {
           />
 
           <Card className="p-5 space-y-3">
-            <h3 className="font-medium text-sm">Rendered the clips in Flow?</h3>
+            <h3 className="font-medium text-sm">
+              {carousel ? "Generated all the slides?" : "Rendered the clips in Flow?"}
+            </h3>
             <p className="text-xs text-muted-foreground">
-              Assembly is its own page, so you can come back to it tomorrow without walking
-              this funnel again. These prompts are saved as a draft either way.
+              {carousel
+                ? "There is nothing to assemble — download the slides from Flow in order and upload them to Instagram as one post. The caption and hashtags are above, and all of this is saved as a draft."
+                : "Assembly is its own page, so you can come back to it tomorrow without walking this funnel again. These prompts are saved as a draft either way."}
             </p>
             <div className="flex gap-2 flex-wrap">
-              <Button asChild>
-                <Link href={`/assemble?draft=${draftId}`}>
-                  <Clapperboard className="h-4 w-4 mr-1.5" />
-                  Assemble my Flow clips
-                </Link>
-              </Button>
-              <Button asChild variant="outline">
+              {/* Assembly stitches clips into a video. A carousel has no clips,
+                  so the page would open onto an empty list. */}
+              {!carousel && (
+                <Button asChild>
+                  <Link href={`/assemble?draft=${draftId}`}>
+                    <Clapperboard className="h-4 w-4 mr-1.5" />
+                    Assemble my Flow clips
+                  </Link>
+                </Button>
+              )}
+              <Button asChild variant={carousel ? "default" : "outline"}>
                 <Link href={`/drafts/${draftId}`}>Open as draft</Link>
               </Button>
               <Button variant="ghost" onClick={() => setStage("concepts")}>

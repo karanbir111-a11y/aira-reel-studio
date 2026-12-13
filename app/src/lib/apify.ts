@@ -1,6 +1,13 @@
 export interface ApifyReel {
   videoUrl: string;
   url: string;
+  /** Set on photo posts, which carry no videoUrl - used to tell a photo post
+   *  apart from a URL that genuinely could not be read. */
+  displayUrl?: string;
+  /** "Sidecar" for a carousel, "Image" for a single photo, "Video" for a reel. */
+  type?: string;
+  /** On a carousel the caption carries the hook's payoff and the CTA. */
+  caption?: string;
   videoPlayCount: number;
   likesCount: number;
   commentsCount: number;

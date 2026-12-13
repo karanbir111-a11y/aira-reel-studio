@@ -76,7 +76,8 @@ export default function DraftsPage() {
                 </p>
               </div>
               <Badge variant={d.renderedCount === d.shotCount ? "default" : "secondary"}>
-                {d.renderedCount}/{d.shotCount} rendered
+                {d.renderedCount}/{d.shotCount}{" "}
+                {d.format === "carousel" ? "slides" : "rendered"}
               </Badge>
               <Button variant="ghost" size="sm" onClick={() => remove(d.id, d.title)}>
                 <Trash2 className="h-4 w-4" />

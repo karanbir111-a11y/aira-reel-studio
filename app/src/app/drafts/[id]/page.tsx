@@ -54,16 +54,22 @@ export default function DraftPage() {
           </Button>
           <h1 className="text-xl font-semibold tracking-tight">{draft.title}</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            {draft.concept.scenes.length} shots · saved {new Date(draft.updatedAt).toLocaleString()}
+            {draft.concept.scenes.length}{" "}
+            {draft.format === "carousel" ? "slides" : "shots"} · saved{" "}
+            {new Date(draft.updatedAt).toLocaleString()}
             {draft.configName ? ` · ${draft.configName}` : ""}
           </p>
         </div>
-        <Button asChild variant="outline">
-          <Link href={`/assemble?draft=${draft.id}`}>
-            <Clapperboard className="h-4 w-4 mr-1.5" />
-            Assemble clips
-          </Link>
-        </Button>
+        {/* Assembly stitches video clips. A carousel has none, so the page
+            would open onto an empty list. */}
+        {draft.format !== "carousel" && (
+          <Button asChild variant="outline">
+            <Link href={`/assemble?draft=${draft.id}`}>
+              <Clapperboard className="h-4 w-4 mr-1.5" />
+              Assemble clips
+            </Link>
+          </Button>
+        )}
       </div>
 
       <FlowRunSheet

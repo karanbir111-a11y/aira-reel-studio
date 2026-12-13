@@ -89,8 +89,20 @@ export function preservationBlock(opts: {
    * the identity-lock wording the video model needs.
    */
   target?: "video" | "image";
+  /**
+   * True when the prompt deliberately asks the generator to draw words in the
+   * frame - a carousel slide with its headline burned in.
+   *
+   * The restriction below otherwise bans on-screen text outright, and because
+   * it is restated last and emphatically, it wins: the slide comes back clean
+   * and the headline silently never appears.
+   */
+  textInFrame?: boolean;
 }): string {
-  const { character, product, productImages = 0, speaking, target = "video" } = opts;
+  const {
+    character, product, productImages = 0, speaking, target = "video",
+    textInFrame = false,
+  } = opts;
 
   const parts: string[] = [
     `SYNTHETIC CONTENT DECLARATION. This is a fully AI-generated fictional character ` +
@@ -102,7 +114,15 @@ export function preservationBlock(opts: {
       ? `CONTINUITY. The attached photograph shows the styled look for this shoot. ` +
         `Every frame features that same look: ` +
         `${characterVisualBlock(character)} Keep that look consistent.`
-      : `CHARACTER IDENTITY LOCK. Use the attached reference image as her exact likeness. ` +
+      : // Flow holds her as a saved character, referenced by name - reel.md Phase 3
+        // pins that and forbids uploading reference images. Saying "the attached
+        // reference image" sent the operator hunting for a file that is not there,
+        // and had to be hand-edited out of every prompt before pasting.
+        `CHARACTER IDENTITY LOCK. ${
+          character.name
+            ? `Use the saved character ${character.name} in this project as her exact likeness.`
+            : `Use the attached reference image as her exact likeness.`
+        } ` +
         `Preserve her exact facial identity, skin tone, facial ` +
         `proportions and hair throughout: ${characterVisualBlock(character)} ` +
         `Do not alter her face, age or build. Do not substitute a different person.`,
@@ -164,8 +184,13 @@ export function preservationBlock(opts: {
   }
 
   parts.push(
-    `RESTRICTIONS. No extra props or accessories beyond those described. No subtitles or ` +
-      `on-screen text. No watermarks or logos other than the product's own.`
+    textInFrame
+      ? `RESTRICTIONS. No extra props or accessories beyond those described. The ONLY text ` +
+          `anywhere in the image is the headline and subhead specified above, spelled ` +
+          `exactly as given - no other caption, label, subtitle, watermark, number or ` +
+          `logo, other than the product's own.`
+      : `RESTRICTIONS. No extra props or accessories beyond those described. No subtitles or ` +
+          `on-screen text. No watermarks or logos other than the product's own.`
   );
 
   parts.push(

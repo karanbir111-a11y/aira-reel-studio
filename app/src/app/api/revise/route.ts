@@ -47,12 +47,15 @@ export async function POST(request: Request) {
       if (products.length) product = productsBrief(products);
     }
 
+    const carousel = draft.format === "carousel";
+
     const result = await reviseShot({
       concept: draft.concept,
       shotIndex,
       feedback,
       product,
       speaking: draft.speaking,
+      format: draft.format,
     });
 
     if (!result.applied) {
@@ -61,20 +64,26 @@ export async function POST(request: Request) {
 
     const scenes = draft.concept.scenes.map((s, i) =>
       i === shotIndex
-        ? { ...s, visualPrompt: result.visualPrompt, dialogue: result.dialogue }
+        ? carousel
+          ? { ...s, visualPrompt: result.visualPrompt, headline: result.headline, body: result.body }
+          : { ...s, visualPrompt: result.visualPrompt, dialogue: result.dialogue }
         : s
     );
 
     // Captions are timed from voiceoverScript, so a changed line has to reach
-    // it or the burned-in text drifts out of sync with the new audio.
-    const concept = {
-      ...draft.concept,
-      scenes,
-      voiceoverScript: scenes
-        .map((s) => (s.dialogue ?? "").trim())
-        .filter(Boolean)
-        .join(" "),
-    };
+    // it or the burned-in text drifts out of sync with the new audio. A
+    // carousel has no caption track, and rebuilding this from empty dialogues
+    // would only overwrite the field with "".
+    const concept = carousel
+      ? { ...draft.concept, scenes }
+      : {
+          ...draft.concept,
+          scenes,
+          voiceoverScript: scenes
+            .map((s) => (s.dialogue ?? "").trim())
+            .filter(Boolean)
+            .join(" "),
+        };
 
     const flow = await buildFlowPackageFor({
       concept,
@@ -83,6 +92,10 @@ export async function POST(request: Request) {
       // Drafts saved before product images existed have no field here, and a
       // rebuild must not silently drop the lock wording from the other shots.
       productImages: draft.productImages ?? draft.flow.productImageUrls ?? [],
+      // Without these the rebuild hands a carousel back its video prompts and
+      // drops the burned-in slide copy from every other slide.
+      format: draft.format,
+      slideTextMode: draft.slideTextMode,
     });
 
     const shots = { ...draft.shots };

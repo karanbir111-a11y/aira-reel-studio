@@ -129,8 +129,8 @@ export function appendVideo(video: Video) {
 // Reels
 const REEL_COLUMNS = [
   "id", "title", "hook", "caption", "hashtags", "voiceoverScript", "scenes",
-  "clips", "videoUrl", "durationSec", "configName", "renderMode", "musicUsed",
-  "status", "createdAt",
+  "clips", "videoUrl", "durationSec", "configName", "renderMode", "format",
+  "musicUsed", "status", "createdAt",
 ];
 
 function parseJsonArray<T>(raw: string | undefined): T[] {
@@ -158,6 +158,9 @@ export function readReels(): Reel[] {
     durationSec: parseFloat(r.durationSec || "0") || 0,
     configName: r.configName || "",
     renderMode: r.renderMode || "",
+    // Rows written before carousels existed have no format column, and every
+    // one of them is a rendered video.
+    format: r.format === "carousel" ? "carousel" : "reel",
     musicUsed: r.musicUsed || "",
     status: (r.status as Reel["status"]) || "draft",
     createdAt: r.createdAt || "",

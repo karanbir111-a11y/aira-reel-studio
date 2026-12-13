@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { SidebarProvider } from "@/components/ui/sidebar";
@@ -21,6 +21,25 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Virality System",
   description: "AI-powered Instagram Reels viral content analyzer",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [{ url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  // iOS ignores the manifest for home-screen behaviour and reads these instead.
+  appleWebApp: {
+    capable: true,
+    title: "Aira",
+    statusBarStyle: "black-translucent",
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  // Matches --background in the dark theme, which is the app's default, so the
+  // phone's status bar and address bar blend into the page instead of banding.
+  themeColor: "#0b0b0f",
 };
 
 export default function RootLayout({

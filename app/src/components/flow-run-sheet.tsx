@@ -52,6 +52,11 @@ export function FlowRunSheet({ flow, concept, draftId, shots, onDraftChange }: P
   const [error, setError] = useState("");
 
   const shot = flow.shots[active];
+  // A carousel slide is the finished asset, so there is no animate step and
+  // nothing is "rendered" - it is generated once and downloaded.
+  const carousel = flow.format === "carousel";
+  const unit = carousel ? "Slide" : "Shot";
+  const doneWord = carousel ? "generated" : "rendered";
   // Drafts saved before product references existed have no field here.
   const productImages = flow.productImageUrls ?? [];
   const rendered = Object.values(shots).filter((s) => s.rendered).length;
@@ -141,9 +146,11 @@ export function FlowRunSheet({ flow, concept, draftId, shots, onDraftChange }: P
       <Card className="p-5 space-y-3">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div>
-            <h2 className="font-medium text-sm">Flow run sheet</h2>
+            <h2 className="font-medium text-sm">
+              {carousel ? "Carousel run sheet" : "Flow run sheet"}
+            </h2>
             <p className="text-xs text-muted-foreground mt-0.5">
-              {rendered} of {flow.shots.length} shots rendered
+              {rendered} of {flow.shots.length} {carousel ? "slides" : "shots"} {doneWord}
             </p>
           </div>
           <div className="flex gap-2">
@@ -179,16 +186,18 @@ export function FlowRunSheet({ flow, concept, draftId, shots, onDraftChange }: P
               }}
             >
               {shots[String(i)]?.rendered && <Check className="h-3.5 w-3.5 mr-1" />}
-              Shot {i + 1}
+              {unit} {i + 1}
             </Button>
           ))}
         </div>
 
         <p className="text-xs text-muted-foreground">
           Attach the character image to every generation — Flow remembers nothing between
-          them, and that is what makes her face drift. Her appearance and voice are already
-          written into both prompts below, so the block here is a belt-and-braces extra
-          rather than a required paste.
+          them, and that is what makes her face drift. Her appearance{carousel ? "" : " and voice"}{" "}
+          {carousel
+            ? "is already written into the slide prompt below"
+            : "are already written into both prompts below"}
+          , so the block here is a belt-and-braces extra rather than a required paste.
         </p>
 
         <div className="flex items-start gap-4">
@@ -289,7 +298,7 @@ export function FlowRunSheet({ flow, concept, draftId, shots, onDraftChange }: P
         <Card className="p-5 space-y-5">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <h3 className="font-medium text-sm">
-              Shot {active + 1} of {flow.shots.length}
+              {unit} {active + 1} of {flow.shots.length}
             </h3>
             <div className="flex items-center gap-2">
               {history.length > 0 && (
@@ -303,7 +312,11 @@ export function FlowRunSheet({ flow, concept, draftId, shots, onDraftChange }: P
                 onClick={() => toggleRendered(active)}
               >
                 <Check className="h-4 w-4 mr-1.5" />
-                {shots[String(active)]?.rendered ? "Rendered" : "Mark rendered"}
+                {shots[String(active)]?.rendered
+                  ? carousel
+                    ? "Generated"
+                    : "Rendered"
+                  : `Mark ${doneWord}`}
               </Button>
             </div>
           </div>
@@ -312,6 +325,37 @@ export function FlowRunSheet({ flow, concept, draftId, shots, onDraftChange }: P
             <p className="text-xs text-muted-foreground italic">
               She says: &ldquo;{shot.dialogue}&rdquo;
             </p>
+          )}
+
+          {carousel && shot.headline && (
+            <div className="rounded border border-border bg-muted/40 p-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <Label className="text-xs">
+                  Slide copy
+                  {flow.slideTextMode === "embedded"
+                    ? " — already written into the prompt below"
+                    : " — overlay this yourself"}
+                </Label>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    copyText([shot.headline, shot.body].filter(Boolean).join("\n"), "copy")
+                  }
+                >
+                  <Clipboard className="h-4 w-4 mr-1.5" />
+                  {copied === "copy" ? "Copied" : "Copy copy"}
+                </Button>
+              </div>
+              <p className="text-sm font-medium">{shot.headline}</p>
+              {shot.body && <p className="text-sm text-muted-foreground">{shot.body}</p>}
+              {flow.slideTextMode === "embedded" && (
+                <p className="text-xs text-muted-foreground pt-1">
+                  Check the generated slide spells this exactly. Image models misspell,
+                  and a wrong letter means re-generating this slide.
+                </p>
+              )}
+            </div>
           )}
 
           <div className="flex gap-4 items-start flex-wrap">
@@ -326,7 +370,8 @@ export function FlowRunSheet({ flow, concept, draftId, shots, onDraftChange }: P
             <div className="flex-1 min-w-[260px] space-y-5">
               <div className="space-y-2">
                 <Label>
-                  Step 1 — the still {shot.imageUrl ? "(already generated here)" : ""}
+                  {carousel ? "The slide image" : "Step 1 — the still"}{" "}
+                  {shot.imageUrl ? "(already generated here)" : ""}
                 </Label>
                 <Textarea readOnly rows={5} value={shot.imagePrompt} className="font-mono text-xs" />
                 <div className="flex gap-2 flex-wrap">
@@ -336,7 +381,11 @@ export function FlowRunSheet({ flow, concept, draftId, shots, onDraftChange }: P
                     onClick={() => copyText(shot.imagePrompt, "img")}
                   >
                     <Clipboard className="h-4 w-4 mr-1.5" />
-                    {copied === "img" ? "Copied" : "Copy image prompt"}
+                    {copied === "img"
+                      ? "Copied"
+                      : carousel
+                        ? "Copy slide prompt"
+                        : "Copy image prompt"}
                   </Button>
                   {shot.imageUrl && (
                     <>
@@ -345,9 +394,12 @@ export function FlowRunSheet({ flow, concept, draftId, shots, onDraftChange }: P
                         {copied === "still" ? "Copied — paste in Flow" : "Copy still to clipboard"}
                       </Button>
                       <Button asChild size="sm" variant="ghost">
-                        <a href={shot.imageUrl} download={`shot${active + 1}.png`}>
+                        <a
+                          href={shot.imageUrl}
+                          download={`${carousel ? "slide" : "shot"}${active + 1}.png`}
+                        >
                           <Download className="h-4 w-4 mr-1.5" />
-                          Download still
+                          {carousel ? "Download slide" : "Download still"}
                         </a>
                       </Button>
                     </>
@@ -355,14 +407,24 @@ export function FlowRunSheet({ flow, concept, draftId, shots, onDraftChange }: P
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <Label>Step 2 — animate it</Label>
-                <Textarea readOnly rows={6} value={shot.videoPrompt} className="font-mono text-xs" />
-                <Button size="sm" onClick={() => copyText(shot.videoPrompt, "vid")}>
-                  <Clipboard className="h-4 w-4 mr-1.5" />
-                  {copied === "vid" ? "Copied" : "Copy video prompt"}
-                </Button>
-              </div>
+              {/* No animate step on a carousel: the slide IS the deliverable.
+                  Showing a video prompt here would invite a Veo spend on work
+                  that is already finished. */}
+              {shot.videoPrompt && (
+                <div className="space-y-2">
+                  <Label>Step 2 — animate it</Label>
+                  <Textarea
+                    readOnly
+                    rows={6}
+                    value={shot.videoPrompt}
+                    className="font-mono text-xs"
+                  />
+                  <Button size="sm" onClick={() => copyText(shot.videoPrompt!, "vid")}>
+                    <Clipboard className="h-4 w-4 mr-1.5" />
+                    {copied === "vid" ? "Copied" : "Copy video prompt"}
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -373,7 +435,7 @@ export function FlowRunSheet({ flow, concept, draftId, shots, onDraftChange }: P
               disabled={active === 0}
               onClick={() => setActive(active - 1)}
             >
-              Previous shot
+              Previous {unit.toLowerCase()}
             </Button>
             <Button
               size="sm"
@@ -381,7 +443,7 @@ export function FlowRunSheet({ flow, concept, draftId, shots, onDraftChange }: P
               disabled={active === flow.shots.length - 1}
               onClick={() => setActive(active + 1)}
             >
-              Next shot
+              Next {unit.toLowerCase()}
             </Button>
           </div>
         </Card>
@@ -389,11 +451,14 @@ export function FlowRunSheet({ flow, concept, draftId, shots, onDraftChange }: P
 
       {/* ---------------- REVISE THIS SHOT ALONE ---------------- */}
       <Card className="p-5 space-y-3">
-        <h3 className="font-medium text-sm">Shot {active + 1} came out wrong?</h3>
+        <h3 className="font-medium text-sm">
+          {unit} {active + 1} came out wrong?
+        </h3>
         <p className="text-xs text-muted-foreground">
-          Say what to change and the prompts for this shot alone get rewritten. The other
-          shots are treated as finished video and left untouched, so you re-render one clip
-          rather than the reel. If the change cannot be contained to this shot, you are told
+          Say what to change and the prompts for this {unit.toLowerCase()} alone get
+          rewritten. The others are treated as finished and left untouched, so you
+          re-generate one {carousel ? "slide rather than the set" : "clip rather than the reel"}.
+          If the change cannot be contained to this {unit.toLowerCase()}, you are told
           instead of it being made.
         </p>
         <Textarea
@@ -408,7 +473,7 @@ export function FlowRunSheet({ flow, concept, draftId, shots, onDraftChange }: P
           ) : (
             <Sparkles className="h-4 w-4 mr-1.5" />
           )}
-          {revising ? "Revising…" : `Revise shot ${active + 1}`}
+          {revising ? "Revising…" : `Revise ${unit.toLowerCase()} ${active + 1}`}
         </Button>
 
         {revision && (
@@ -416,8 +481,8 @@ export function FlowRunSheet({ flow, concept, draftId, shots, onDraftChange }: P
             {revision.applied ? (
               <>
                 <p className="text-foreground">
-                  Rewritten and saved. Re-render shot {active + 1} in Flow with the prompts
-                  above.
+                  Rewritten and saved. Re-generate {unit.toLowerCase()} {active + 1} in
+                  Flow with the prompt{carousel ? "" : "s"} above.
                 </p>
                 {revision.changed.length > 0 && (
                   <ul className="list-disc pl-5 text-muted-foreground space-y-0.5">
@@ -434,7 +499,8 @@ export function FlowRunSheet({ flow, concept, draftId, shots, onDraftChange }: P
             )}
             {revision.otherShotsAffected.length > 0 && (
               <p className="text-destructive">
-                Shots {revision.otherShotsAffected.join(", ")} would also need re-rendering
+                {carousel ? "Slides" : "Shots"} {revision.otherShotsAffected.join(", ")} would
+                also need re-generating
                 for the reel to still cut together.
               </p>
             )}

@@ -1,7 +1,10 @@
 import { readConfigs } from "@/lib/csv";
 import { generateConcepts, type RenderMode } from "@/lib/claude";
+import type { PostFormat, SlideTextMode } from "@/lib/types";
 import { scrapeReels } from "@/lib/apify";
-import { uploadVideo, analyzeVideo } from "@/lib/gemini";
+import { uploadVideo, analyzeVideo, analyzeImages, type InlineImage } from "@/lib/gemini";
+import fs from "fs";
+import path from "path";
 import { readBrand, brandBlock } from "@/lib/brand";
 import { scrapeProducts, productsBrief } from "@/lib/product";
 
@@ -27,11 +30,81 @@ Cover, in order:
 Describe what is actually there. Do not speculate about performance figures, and do not
 recommend changes - this is a read of the reference, not a critique.`;
 
+/**
+ * A carousel is read for different craft than a reel. Asking the reel
+ * instruction about a set of stills produces answers about "the hook's first
+ * two seconds" and camera movement that are not there, so the two formats get
+ * their own brief.
+ */
+const DEFAULT_CAROUSEL_ANALYSIS_INSTRUCTION = `Analyse this Instagram carousel as a piece of craft,
+so that its structure can be reused for a different brand.
+
+Cover, in order:
+- The cover slide: exactly what it says and shows, and why a scrolling viewer stops on it.
+- The slide-by-slide structure: what each slide contributes, in order.
+- The text treatment: how much copy per slide, where it sits, the type hierarchy, and how
+  the words divide between the slides and the caption.
+- The visual treatment: photography or graphic, palette, layout grid, how the slides are
+  held together as a set.
+- The swipe mechanics: what pulls a viewer from one slide to the next rather than away.
+- The save trigger: what makes this worth keeping rather than just liking.
+- The call to action, and which slide it lands on.
+
+Describe what is actually there. Do not speculate about performance figures, and do not
+recommend changes - this is a read of the reference, not a critique.`;
+
+/** Images go to Gemini inline, so a reference set has to stay request-sized. */
+const MAX_SLIDES_PER_REFERENCE = 12;
+
+const BROWSER_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+const MIME_BY_EXT: Record<string, string> = {
+  jpg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  avif: "image/avif",
+};
+
+/** Instagram's CDN 403s a bare fetch, the same reason the scraper sends a UA. */
+async function downloadSlides(urls: string[]): Promise<InlineImage[]> {
+  const slides: InlineImage[] = [];
+  for (const url of urls) {
+    const res = await fetch(url, { headers: { "User-Agent": BROWSER_UA } });
+    if (!res.ok) throw new Error(`Slide download failed (${res.status})`);
+    slides.push({
+      data: Buffer.from(await res.arrayBuffer()),
+      mimeType: (res.headers.get("content-type") || "image/jpeg").split(";")[0].trim(),
+    });
+  }
+  return slides;
+}
+
+/**
+ * Screenshots the operator uploaded, read back off disk. The name is matched
+ * rather than sanitised: a path this app did not mint is a bug or an attack,
+ * and either way must not reach readFileSync.
+ */
+function readUploadedSlides(urls: string[]): InlineImage[] {
+  const slides: InlineImage[] = [];
+  for (const url of urls) {
+    const name = /^\/references\/([A-Za-z0-9-]{1,40}\.(?:jpg|png|webp|avif))$/.exec(url)?.[1];
+    if (!name) continue;
+    const file = path.join(process.cwd(), "public", "references", name);
+    if (!fs.existsSync(file)) continue;
+    slides.push({
+      data: fs.readFileSync(file),
+      mimeType: MIME_BY_EXT[name.split(".").pop()!.toLowerCase()] || "image/jpeg",
+    });
+  }
+  return slides;
+}
+
 function sse(controller: ReadableStreamDefaultController, data: unknown) {
   controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(data)}\n\n`));
 }
 
-/** Accepts a bare handle, @handle, or a full instagram.com/p/... reel URL. */
+/** Accepts a bare handle, @handle, or a full instagram.com/p/... post URL. */
 function parseReference(raw: string): { kind: "reel"; url: string } | { kind: "user"; handle: string } {
   const value = raw.trim();
   if (/instagram\.com\/(p|reel|reels)\//i.test(value)) return { kind: "reel", url: value };
@@ -56,8 +129,16 @@ export async function POST(request: Request) {
   const productImages: string[] = Array.isArray(body.productImages)
     ? body.productImages.map(String).filter(Boolean)
     : [];
+  /** Uploaded screenshots of a reference carousel, under /references. */
+  const referenceImages: string[] = Array.isArray(body.referenceImages)
+    ? body.referenceImages.map(String).filter(Boolean)
+    : [];
   const targetSeconds: number = Number(body.targetSeconds) || 24;
   const speaking: boolean = Boolean(body.speaking);
+  const format: PostFormat = body.format === "carousel" ? "carousel" : "reel";
+  const slideCount: number = Number(body.slideCount) || 6;
+  const slideTextMode: SlideTextMode =
+    body.slideTextMode === "embedded" ? "embedded" : "separate";
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -74,6 +155,7 @@ export async function POST(request: Request) {
 
         if (
           references.length === 0 &&
+          referenceImages.length === 0 &&
           !directPrompt &&
           productUrls.length === 0 &&
           productImages.length === 0
@@ -109,11 +191,36 @@ export async function POST(request: Request) {
             videoUrl = usable[0].videoUrl;
             label = `@${ref.handle} (${(usable[0].videoPlayCount || 0).toLocaleString()} views)`;
           } else {
-            step(`Fetching reel ${ref.url}`);
-            const reels = await scrapeReels(ref.url, 1, 3650);
-            const usable = reels.filter((r) => r.videoUrl);
-            if (usable.length === 0) throw new Error(`Could not read that reel URL`);
-            videoUrl = usable[0].videoUrl;
+            step(`Fetching ${ref.url}`);
+            const posts = await scrapeReels(ref.url, 1, 3650);
+            const video = posts.find((r) => r.videoUrl);
+
+            // A carousel comes back from Apify perfectly happily - it just
+            // carries slide images instead of a videoUrl, so it is analysed as
+            // a set of stills rather than treated as an unreadable link.
+            if (!video) {
+              const photo = posts.find((r) => (r.images?.length || 0) > 0 || !!r.displayUrl);
+              if (!photo) throw new Error(`Could not read that post URL`);
+
+              const slideUrls = (photo.images?.length ? photo.images : [photo.displayUrl!])
+                .filter(Boolean)
+                .slice(0, MAX_SLIDES_PER_REFERENCE);
+
+              step(`Downloading ${slideUrls.length} slide${slideUrls.length > 1 ? "s" : ""}`);
+              const slides = await downloadSlides(slideUrls);
+
+              step(`Analysing carousel ${ref.url}`);
+              analyses.push(
+                await analyzeImages(
+                  slides,
+                  config?.analysisInstruction || DEFAULT_CAROUSEL_ANALYSIS_INSTRUCTION,
+                  photo.caption
+                )
+              );
+              continue;
+            }
+
+            videoUrl = video.videoUrl;
             label = ref.url;
           }
 
@@ -135,13 +242,32 @@ export async function POST(request: Request) {
           );
         }
 
+        // Uploaded screenshots are one reference set, not one per file: they
+        // are slides of a single post, and analysing them separately would
+        // throw away the running order that is the point of a carousel.
+        if (referenceImages.length) {
+          const slides = readUploadedSlides(referenceImages).slice(0, MAX_SLIDES_PER_REFERENCE);
+          if (!slides.length) throw new Error("Could not read the uploaded reference images");
+          step(`Analysing ${slides.length} uploaded slide${slides.length > 1 ? "s" : ""}`);
+          analyses.push(
+            await analyzeImages(
+              slides,
+              config?.analysisInstruction || DEFAULT_CAROUSEL_ANALYSIS_INSTRUCTION
+            )
+          );
+        }
+
         const referenceAnalysis = analyses.length
           ? analyses
               .map((a, i) => (analyses.length > 1 ? `## Reference ${i + 1}\n\n${a}` : a))
               .join("\n\n---\n\n")
           : undefined;
 
-        step("Generating concepts");
+        step(
+          format === "carousel"
+            ? `Writing a ${slideCount}-slide carousel`
+            : "Generating concepts"
+        );
         const generation = await generateConcepts({
           brief: config?.newConceptsInstruction,
           referenceAnalysis,
@@ -150,11 +276,16 @@ export async function POST(request: Request) {
           product,
           productImageCount: productImages.length,
           renderMode,
+          format,
           targetSeconds,
           speaking,
+          slideCount,
+          slideTextMode,
         });
 
-        sse(controller, { type: "done", generation, renderMode, configName, productUrls });
+        sse(controller, {
+          type: "done", generation, renderMode, format, configName, productUrls,
+        });
       } catch (err) {
         sse(controller, {
           type: "error",

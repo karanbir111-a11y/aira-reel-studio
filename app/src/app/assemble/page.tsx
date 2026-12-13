@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Clapperboard, Loader2, Plus, X } from "lucide-react";
@@ -35,7 +35,7 @@ const NO_DRAFT = "__none__";
  * page rather than living at the end of the create funnel, which previously had
  * to be walked from the top to reach it.
  */
-export default function AssemblePage() {
+function AssemblePageInner() {
   const searchParams = useSearchParams();
 
   const [drafts, setDrafts] = useState<DraftSummary[]>([]);
@@ -276,5 +276,18 @@ export default function AssemblePage() {
         </Card>
       )}
     </div>
+  );
+}
+
+/**
+ * useSearchParams opts the tree out of static prerendering, and Next fails the
+ * build unless the bail-out is bounded by a Suspense boundary. The page is
+ * client-side anyway, so there is nothing to show while it resolves.
+ */
+export default function AssemblePage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
+      <AssemblePageInner />
+    </Suspense>
   );
 }

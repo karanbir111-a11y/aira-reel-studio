@@ -64,6 +64,8 @@ export async function POST(request: Request) {
             caption: result.caption ?? concept.caption,
             hashtags: result.hashtags ?? concept.hashtags,
             voiceoverScript: concept.voiceoverScript,
+            // This route renders video. A carousel never reaches it.
+            format: "reel" as const,
             scenes: concept.scenes,
             clips: concept.scenes.map((_, i) => `clip${i}.mp4`),
             videoUrl: `/reels/${id}/reel.mp4`,

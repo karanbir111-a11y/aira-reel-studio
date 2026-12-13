@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { buildFlowPackageFor } from "@/lib/flow";
-import type { VideoConcept } from "@/lib/types";
+import type { PostFormat, SlideTextMode, VideoConcept } from "@/lib/types";
 
 /**
  * Returns everything needed to drive Google Flow by hand: the character
@@ -17,11 +17,17 @@ export async function POST(request: Request) {
     ? body.productImages.map(String).filter(Boolean)
     : [];
 
+  const format: PostFormat = body.format === "carousel" ? "carousel" : "reel";
+  const slideTextMode: SlideTextMode =
+    body.slideTextMode === "embedded" ? "embedded" : "separate";
+
   if (!concept?.scenes?.length) {
     return NextResponse.json({ error: "No concept supplied" }, { status: 400 });
   }
 
   return NextResponse.json(
-    await buildFlowPackageFor({ concept, draftId, productUrls, productImages })
+    await buildFlowPackageFor({
+      concept, draftId, productUrls, productImages, format, slideTextMode,
+    })
   );
 }

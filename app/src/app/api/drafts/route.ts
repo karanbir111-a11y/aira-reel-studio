@@ -55,6 +55,14 @@ export async function POST(request: Request) {
       : existing?.productImages ?? [],
     targetSeconds: Number(body.targetSeconds) || existing?.targetSeconds || 30,
     speaking: typeof body.speaking === "boolean" ? body.speaking : existing?.speaking ?? true,
+    // The package already knows which format it was built for, so it is the
+    // authority here: a re-save that omitted the field would otherwise flip a
+    // carousel back to a reel and hide every slide's copy.
+    format: body.format ?? body.flow?.format ?? existing?.format ?? "reel",
+    slideCount:
+      Number(body.slideCount) || existing?.slideCount || body.concept?.scenes?.length || 0,
+    slideTextMode:
+      body.slideTextMode ?? body.flow?.slideTextMode ?? existing?.slideTextMode ?? "separate",
     concept: body.concept,
     flow: body.flow,
     // Progress is owned by the draft, not by whoever is saving: a re-save from

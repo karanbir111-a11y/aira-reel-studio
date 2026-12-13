@@ -4,7 +4,7 @@ import { readCharacter, characterVisualBlock, characterVoiceBlock, preservationB
 import { redactTerms, personaReferences } from "./video/produce";
 import { scrapeProducts, productsVisualBrief, redactionTerms } from "./product";
 import { respellHinglish } from "./hinglish";
-import type { FlowPackage, FlowShot, VideoConcept } from "./types";
+import type { FlowPackage, FlowShot, PostFormat, SlideTextMode, VideoConcept } from "./types";
 
 export type { FlowPackage, FlowShot };
 
@@ -44,6 +44,8 @@ export function buildFlowPackage(opts: {
   productImages?: string[];
   redact?: string[];
   reelsDir?: string;
+  format?: PostFormat;
+  slideTextMode?: SlideTextMode;
 }): FlowPackage {
   const {
     concept,
@@ -53,7 +55,10 @@ export function buildFlowPackage(opts: {
     productImages = [],
     redact = [],
     reelsDir,
+    format = "reel",
+    slideTextMode = "separate",
   } = opts;
+  const carousel = format === "carousel";
   const character = readCharacter();
   const speaking = concept.scenes.some((s) => (s.dialogue ?? "").trim());
 
@@ -72,19 +77,32 @@ export function buildFlowPackage(opts: {
     productImages: productImages.length,
     speaking,
   });
+  const burnsInText = carousel && slideTextMode === "embedded";
   const imageLocks = preservationBlock({
     character,
     product: safeProduct?.text,
     productImages: productImages.length,
     target: "image",
+    // Otherwise the block's blanket ban on on-screen text lands after the
+    // instruction to draw the headline, and cancels it.
+    textInFrame: burnsInText,
   });
 
   let hasStoryboard = false;
 
+  const unit = carousel ? "SLIDE" : "SHOT";
+
   const shots: FlowShot[] = concept.scenes.map((scene, i) => {
     const visual = redactTerms(scene.visualPrompt, redact);
     const line = redactTerms((scene.dialogue ?? "").trim(), redact);
-    [...visual.removed, ...line.removed].forEach((t) => removed.add(t));
+    // Slide copy is brand-facing text the operator will publish, so it goes
+    // through redaction too: a brand name that gets a generation refused is
+    // the same brand name whether it is spoken or printed on the slide.
+    const headline = redactTerms((scene.headline ?? "").trim(), redact);
+    const bodyLine = redactTerms((scene.body ?? "").trim(), redact);
+    [...visual.removed, ...line.removed, ...headline.removed, ...bodyLine.removed].forEach(
+      (t) => removed.add(t)
+    );
 
     // The generator reads the dialogue with English letter rules, so a Hindi
     // word has to be spelled the way an English reader would have to spell it
@@ -102,36 +120,72 @@ export function buildFlowPackage(opts: {
       ? ` Attach the product photograph${productImages.length > 1 ? "s" : ""} too.`
       : "";
 
-    const continuity =
-      i === 0
-        ? `This is the establishing shot. It sets the location, lighting and her outfit for the whole reel.${alsoAttach}`
-        : `Match shot 1 exactly: same location, same lighting, same outfit and jewellery. Only her pose and the framing change. Attach shot 1's image alongside the character reference.${alsoAttach}`;
+    const first = carousel
+      ? `This is the first slide. It sets the location, lighting and her outfit for the whole carousel.${alsoAttach}`
+      : `This is the establishing shot. It sets the location, lighting and her outfit for the whole reel.${alsoAttach}`;
+    const later = `Match ${unit.toLowerCase()} 1 exactly: same location, same lighting, same outfit and jewellery. Only her pose and the framing change. Attach ${unit.toLowerCase()} 1's image alongside the character reference.${alsoAttach}`;
+    const continuity = i === 0 ? first : later;
+
+    // Built here rather than in the concept so that switching the toggle only
+    // rebuilds the package. Asking Claude for the words again would re-roll
+    // copy the operator may already have approved.
+    const burnIn =
+      burnsInText && headline.text
+        ? [
+            `Render this text in the frame, in a clean modern sans-serif, high contrast`,
+            `against the background, well clear of her face and of the product:`,
+            ``,
+            `HEADLINE (largest, upper third): ${headline.text}`,
+            bodyLine.text ? `SUBHEAD (smaller, directly beneath): ${bodyLine.text}` : "",
+            ``,
+            `Spell every word exactly as written above. Do not add any other text,`,
+            `caption, watermark, number or logo anywhere in the image.`,
+          ]
+            .filter((x) => x !== "")
+            .join("\n")
+        : "";
+
+    const aspect = carousel
+      ? `Vertical 4:5 portrait composition, photorealistic, natural lighting.`
+      : `Vertical 9:16 portrait composition, photorealistic, cinematic lighting.`;
 
     return {
       index: i,
       imageUrl: stillExists ? `/reels/${draftId}/shot${i}.png` : undefined,
       imagePrompt: [
-        `STILL FOR SHOT ${i + 1} OF ${concept.scenes.length}`,
+        carousel
+          ? `SLIDE ${i + 1} OF ${concept.scenes.length}`
+          : `STILL FOR SHOT ${i + 1} OF ${concept.scenes.length}`,
         visual.text,
         continuity,
-        `Vertical 9:16 portrait composition, photorealistic, cinematic lighting.`,
+        aspect,
+        burnIn,
         imageLocks,
       ]
         .filter(Boolean)
         .join("\n\n"),
-      videoPrompt: [
-        `SHOT ${i + 1} OF ${concept.scenes.length}`,
-        visual.text,
-        spoken.text ? `She looks at the camera and says: "${spoken.text}"` : "",
-        videoLocks,
-      ]
-        .filter(Boolean)
-        .join("\n\n"),
+      // A slide is the finished asset. There is nothing to animate, and
+      // handing the operator a video prompt here is how credits get spent on
+      // a deliverable that was already done.
+      videoPrompt: carousel
+        ? undefined
+        : [
+            `SHOT ${i + 1} OF ${concept.scenes.length}`,
+            visual.text,
+            spoken.text ? `She looks at the camera and says: "${spoken.text}"` : "",
+            videoLocks,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
       dialogue: line.text,
+      headline: headline.text || undefined,
+      body: bodyLine.text || undefined,
     };
   });
 
   return {
+    format,
+    slideTextMode: carousel ? slideTextMode : undefined,
     characterPrompt: characterPrompt(),
     characterImageUrl,
     productImageUrls: productImages,
@@ -158,8 +212,17 @@ export async function buildFlowPackageFor(opts: {
   draftId?: string;
   productUrls?: string[];
   productImages?: string[];
+  format?: PostFormat;
+  slideTextMode?: SlideTextMode;
 }): Promise<FlowPackage> {
-  const { concept, draftId, productUrls = [], productImages = [] } = opts;
+  const {
+    concept,
+    draftId,
+    productUrls = [],
+    productImages = [],
+    format = "reel",
+    slideTextMode = "separate",
+  } = opts;
 
   let product: string | undefined;
   let redact: string[] = [];
@@ -191,5 +254,7 @@ export async function buildFlowPackageFor(opts: {
     productImages,
     redact,
     reelsDir: path.join(process.cwd(), "public", "reels"),
+    format,
+    slideTextMode,
   });
 }

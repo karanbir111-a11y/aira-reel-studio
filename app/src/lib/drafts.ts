@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import type { Draft, DraftSummary } from "./types";
+import type { Draft, DraftSummary, PostFormat } from "./types";
 
 /**
  * Drafts are one JSON file each, not rows in a CSV like the rest of the data
@@ -28,11 +28,28 @@ function draftPath(id: string): string {
   return path.join(DRAFTS_DIR, `${id}.json`);
 }
 
+/**
+ * Fills in fields added after a draft was written.
+ *
+ * Every draft on disk predates the carousel format, so 'format' is absent
+ * from all of them. Absent must read as "reel": defaulting the other way
+ * would strip the video prompts out of work already in progress.
+ */
+function migrate(raw: Partial<Draft> & { id: string }): Draft {
+  const format: PostFormat = raw.format === "carousel" ? "carousel" : "reel";
+  return {
+    ...raw,
+    format,
+    slideCount: raw.slideCount ?? raw.concept?.scenes?.length ?? 0,
+    slideTextMode: raw.slideTextMode ?? "separate",
+  } as Draft;
+}
+
 export function readDraft(id: string): Draft | null {
   const file = draftPath(id);
   if (!fs.existsSync(file)) return null;
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8")) as Draft;
+    return migrate(JSON.parse(fs.readFileSync(file, "utf8")));
   } catch {
     // A half-written file must not take down the list view.
     return null;
@@ -74,6 +91,7 @@ export function listDrafts(): DraftSummary[] {
       configName: d.configName,
       shotCount: d.flow?.shots?.length ?? d.concept?.scenes?.length ?? 0,
       renderedCount: Object.values(d.shots ?? {}).filter((s) => s.rendered).length,
+      format: d.format,
     }))
     .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
 }

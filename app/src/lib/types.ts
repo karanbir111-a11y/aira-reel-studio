@@ -17,19 +17,55 @@ export interface Creator {
   lastScrapedAt: string;
 }
 
+/**
+ * What is being published. The two formats share this pipeline up to the
+ * concept, then diverge completely: a reel becomes Veo shots that get
+ * assembled, a carousel becomes still slides that get posted as they are.
+ */
+export type PostFormat = "reel" | "carousel";
+
+/**
+ * Where a carousel slide's words end up.
+ *
+ * "embedded" asks the image generator to render the headline inside the frame
+ * - one paste per slide, but a wording fix costs a re-render and the type is
+ * only as good as the model. "separate" keeps the frame clean and hands the
+ * copy over to be overlaid in a design tool, which is editable for free.
+ */
+export type SlideTextMode = "embedded" | "separate";
+
 export interface ConceptScene {
+  /** Reel only. A carousel slide is not on screen for a fixed time, so it is 0. */
   durationSec: number;
   visualPrompt: string;
   dialogue?: string;
+  /**
+   * Carousel only: the large words on this slide. A carousel is read, not
+   * watched, so this - not visualPrompt - carries the argument. Empty on reels.
+   */
+  headline?: string;
+  /** Carousel only: the supporting line under the headline. Often empty. */
+  body?: string;
 }
 
+/**
+ * One concept, in either format.
+ *
+ * Carousels reuse this rather than getting a parallel type: they share the
+ * title, hook, caption, hashtags, product lock and character lock, and the
+ * only real difference is that 'scenes' are slides. The audio fields below
+ * are empty strings on a carousel - see PostFormat.
+ */
 export interface VideoConcept {
   title: string;
   hook: string;
+  /** Reel only. Empty on a carousel, which has no audio. */
   voiceoverScript: string;
+  /** Shots on a reel, slides on a carousel. */
   scenes: ConceptScene[];
   caption: string;
   hashtags: string[];
+  /** Reel only. Empty on a carousel. */
   musicMood: string;
 }
 
@@ -111,6 +147,7 @@ export interface Reel {
   durationSec: number;
   configName: string;
   renderMode: string;
+  format: PostFormat;
   musicUsed: string;
   status: "draft" | "approved" | "posted";
   createdAt: string;
@@ -147,12 +184,24 @@ export interface FlowShot {
   /** Present only when a storyboard was built in this app. */
   imageUrl?: string;
   imagePrompt: string;
-  videoPrompt: string;
+  /**
+   * Reel only. A carousel slide IS the still, so there is nothing to animate
+   * and no second Veo call to make - which is the whole cost difference
+   * between the two formats.
+   */
+  videoPrompt?: string;
   /** Readable spelling, for the operator. The prompt carries the spoken one. */
   dialogue: string;
+  /** Carousel only: the slide's words, for overlaying or for checking the bake. */
+  headline?: string;
+  body?: string;
 }
 
 export interface FlowPackage {
+  /** Decides whether shots carry a videoPrompt and whether assembly applies. */
+  format: PostFormat;
+  /** Carousel only. Recorded so the run sheet explains the prompts it is showing. */
+  slideTextMode?: SlideTextMode;
   characterPrompt: string;
   characterImageUrl: string;
   /**
@@ -195,8 +244,15 @@ export interface Draft {
   productUrls: string[];
   /** Local URLs of the product reference photographs, as served from public/. */
   productImages: string[];
+  /** Reel only. Ignored on a carousel, which is sized in slides not seconds. */
   targetSeconds: number;
+  /** Reel only. A carousel has no audio track at all. */
   speaking: boolean;
+  format: PostFormat;
+  /** Carousel only: how many swipes. */
+  slideCount: number;
+  /** Carousel only. */
+  slideTextMode: SlideTextMode;
   concept: VideoConcept;
   flow: FlowPackage;
   /** Keyed by shot index as a string, because JSON object keys are strings. */
@@ -213,4 +269,5 @@ export interface DraftSummary {
   configName: string;
   shotCount: number;
   renderedCount: number;
+  format: PostFormat;
 }

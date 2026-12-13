@@ -14,6 +14,7 @@ output/
 outputs/
 app/public/reels/
 app/public/products/
+app/public/references/
 app/public/character/
 *.mp4
 *.mov

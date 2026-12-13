@@ -1,0 +1,122 @@
+{
+  "id": "729c059b",
+  "title": "4 Christmas Party Winter Looks Lookbook",
+  "createdAt": "2026-12-13T17:56:42.108Z",
+  "updatedAt": "2026-12-13T17:56:42.108Z",
+  "configName": "",
+  "productUrls": [],
+  "productImages": [],
+  "targetSeconds": 32,
+  "speaking": true,
+  "format": "carousel",
+  "slideCount": 4,
+  "slideTextMode": "separate",
+  "concept": {
+    "title": "4 Christmas Party Winter Looks Lookbook",
+    "hook": "Christmas party mein kya pehnein? Yeh 4 winter looks dekho",
+    "voiceoverScript": "",
+    "scenes": [
+      {
+        "durationSec": 0,
+        "visualPrompt": "Vertical 4:5 portrait, two-panel split composition. Left panel: a clean flat lay on a cream linen backdrop showing a deep red velvet wrap midi dress, folded sheer black tights, black block-heel ankle boots, small gold hoop earrings and a black quilted mini bag, with a small square of red velvet fabric swatch held by a black binder clip in the bottom-left corner, plus a few pine sprigs and two small gold Christmas ornaments. Right panel: the woman standing relaxed with one hand on her hip, wearing the same deep red velvet wrap midi dress, sheer black tights, black block-heel ankle boots, gold hoops and holding the black quilted mini bag, in a cozy living room decorated for Christmas with cream walls, warm wooden floor and a decorated Christmas tree with softly blurred warm fairy lights behind her. Warm golden evening lamplight with soft bokeh. Festive, warm, elegant mood. Upper third kept as soft plain background and lower fifth as clear floor and linen, uncluttered. No text, no letters, no logos, no numbers.",
+        "dialogue": "",
+        "headline": "Christmas party mein kya pehnein? Yeh 4 winter looks dekho",
+        "body": "Look 1: red velvet wrap dress, sheer tights aur ankle boots. Classic Christmas, bina zyada effort ke."
+      },
+      {
+        "durationSec": 0,
+        "visualPrompt": "Vertical 4:5 portrait, two-panel split composition. Left panel: a clean flat lay on a cream linen backdrop showing an oversized cream cable-knit sweater, a red and green tartan pleated midi skirt, brown knee-high leather boots and a small tan shoulder bag with a red satin bow tied to the strap, with a small square of tartan fabric swatch held by a black binder clip in the bottom-left corner, plus a few pine sprigs and two small red Christmas ornaments. Right panel: the woman sitting casually on the arm of a cream sofa, smiling, holding a ceramic mug with both hands, wearing the same oversized cream cable-knit sweater, red and green tartan pleated midi skirt and brown knee-high boots, in the same cozy living room decorated for Christmas with cream walls, warm wooden floor and a decorated Christmas tree with softly blurred warm fairy lights behind her. Same warm golden evening lamplight with soft bokeh. Cozy, homely, festive mood. Upper third kept as soft plain background and lower fifth as clear floor and linen, uncluttered. No text, no letters, no logos, no numbers.",
+        "dialogue": "",
+        "headline": "Ghar pe chhoti party? Chunky sweater aur plaid skirt",
+        "body": "Knee-high boots add karo. Warm bhi rahoge aur look festive bhi lagega."
+      },
+      {
+        "durationSec": 0,
+        "visualPrompt": "Vertical 4:5 portrait, two-panel split composition. Left panel: a clean flat lay on a cream linen backdrop showing an emerald green velvet straight kurta with matching straight pants, a cream embroidered wool shawl, gold embroidered juttis and gold jhumka earrings, with a small square of emerald velvet fabric swatch held by a black binder clip in the bottom-left corner, plus a few pine sprigs and two small gold Christmas ornaments. Right panel: the woman standing gracefully, adjusting the cream embroidered wool shawl draped over one shoulder, wearing the same emerald green velvet kurta set, gold jhumkas and gold juttis, in the same cozy living room decorated for Christmas with cream walls, warm wooden floor and a decorated Christmas tree with softly blurred warm fairy lights behind her. Same warm golden evening lamplight with soft bokeh. Graceful, festive, Indian-fusion mood. Upper third kept as soft plain background and lower fifth as clear floor and linen, uncluttered. No text, no letters, no logos, no numbers.",
+        "dialogue": "",
+        "headline": "Desi touch chahiye? Emerald velvet kurta set try karo",
+        "body": "Gold jhumkas aur ek warm shawl. Family Christmas dinner ke liye ekdum sahi."
+      },
+      {
+        "durationSec": 0,
+        "visualPrompt": "Vertical 4:5 portrait, two-panel split composition. Left panel: a clean flat lay on a cream linen backdrop showing a black fitted turtleneck, a black satin midi slip skirt, a long camel wool overcoat, black pointed ankle boots and a small gold chain-strap bag, with a small square of camel wool fabric swatch held by a black binder clip in the bottom-left corner, plus a few pine sprigs and two small gold Christmas ornaments. Right panel: the woman mid-step as if heading out, one hand holding the lapel of the long camel wool overcoat worn open over the black turtleneck and black satin midi slip skirt, with black pointed ankle boots and the gold chain bag on her shoulder, in the same cozy living room decorated for Christmas with cream walls, warm wooden floor and a decorated Christmas tree with softly blurred warm fairy lights behind her. Same warm golden evening lamplight with soft bokeh. Chic, confident, night-out mood. Upper third kept as soft plain background and lower fifth as clear floor and linen, uncluttered. No text, no letters, no logos, no numbers.",
+        "dialogue": "",
+        "headline": "Late-night party ke liye long coat. Ab save karo!",
+        "body": "Turtleneck, satin skirt, camel coat. Saari 4 looks save karo aur batao, tumhara favourite kaunsa hai?"
+      }
+    ],
+    "caption": "Christmas party aa rahi hai aur outfit abhi tak decide nahi hua? 🎄 Yeh rahe 4 winter looks, har type ki party ke liye:\n\n❤️ Red velvet wrap dress: classic Christmas party\n🧶 Cable-knit sweater + tartan skirt: ghar pe cozy get-together\n💚 Emerald velvet kurta set + shawl: family Christmas dinner\n🧥 Turtleneck + satin skirt + long camel coat: late-night ya rooftop plans\n\nThand mein bhi festive dikhna mushkil nahi, bas layering sahi karo. ✨ Is carousel ko save karo for your next party outfit inspo, aur comments mein batao: Look 1, 2, 3 ya 4?",
+    "hashtags": [
+      "christmasoutfit",
+      "christmaspartylook",
+      "winteroutfits",
+      "winterfashionindia",
+      "partywearideas",
+      "outfitinspo",
+      "velvetdress",
+      "indowesternlook",
+      "winterlayering",
+      "festivefashion",
+      "ootdindia",
+      "christmasvibes"
+    ],
+    "musicMood": ""
+  },
+  "flow": {
+    "format": "carousel",
+    "slideTextMode": "separate",
+    "characterPrompt": "CHARACTER REFERENCE (use the attached image as the exact likeness):\nA young Indian woman in her mid-twenties with long dark brown hair, loosely waved and falling past her shoulders, parted slightly off-centre. Warm medium skin tone, dark brown almond-shaped eyes, full defined eyebrows, high cheekbones, a softly rounded jaw and a natural warm smile. Slim build, average height.\n\nVOICE: Warm, bright young female voice with a natural Indian English accent, medium pitch, clear unforced pronunciation, conversational rather than presentational. Speaks natural Hinglish, switching easily between Hindi and English. Sounds like a friend talking to camera, not a voice-over. Lively pitch variation, genuine enthusiasm, natural pauses. Never flat, never salesy.\nShe should always be speaking in hinglish that is mix of english and hindi\n\nThis is a fully AI-generated fictional character. No real person, celebrity or\npublic figure is depicted, referenced or named. Keep her face, hair, skin tone\nand marks identical in every shot.",
+    "characterImageUrl": "/character/ref0.png",
+    "productImageUrls": [],
+    "shots": [
+      {
+        "index": 0,
+        "imagePrompt": "SLIDE 1 OF 4\n\nVertical 4:5 portrait, two-panel split composition. Left panel: a clean flat lay on a cream linen backdrop showing a deep red velvet wrap midi dress, folded sheer black tights, black block-heel ankle boots, small gold hoop earrings and a black quilted mini bag, with a small square of red velvet fabric swatch held by a black binder clip in the bottom-left corner, plus a few pine sprigs and two small gold Christmas ornaments. Right panel: the woman standing relaxed with one hand on her hip, wearing the same deep red velvet wrap midi dress, sheer black tights, black block-heel ankle boots, gold hoops and holding the black quilted mini bag, in a cozy living room decorated for Christmas with cream walls, warm wooden floor and a decorated Christmas tree with softly blurred warm fairy lights behind her. Warm golden evening lamplight with soft bokeh. Festive, warm, elegant mood. Upper third kept as soft plain background and lower fifth as clear floor and linen, uncluttered. No text, no letters, no logos, no numbers.\n\nThis is the first slide. It sets the location, lighting and her outfit for the whole carousel.\n\nVertical 4:5 portrait composition, photorealistic, natural lighting.\n\nSYNTHETIC CONTENT DECLARATION. This is a fully AI-generated fictional character created for this production. No real person, celebrity, public figure, influencer or existing model is depicted, referenced, named or impersonated anywhere in this shot. Any brand or product shown is referred to generically. There is no real individual's likeness or name in this prompt.\n\nCONTINUITY. The attached photograph shows the styled look for this shoot. Every frame features that same look: A young Indian woman in her mid-twenties with long dark brown hair, loosely waved and falling past her shoulders, parted slightly off-centre. Warm medium skin tone, dark brown almond-shaped eyes, full defined eyebrows, high cheekbones, a softly rounded jaw and a natural warm smile. Slim build, average height. Keep that look consistent.\n\nRESTRICTIONS. No extra props or accessories beyond those described. No subtitles or on-screen text. No watermarks or logos other than the product's own.\n\nPRIORITY ORDER: character identity, then scene and motion.",
+        "dialogue": "",
+        "headline": "Christmas party mein kya pehnein? Yeh 4 winter looks dekho",
+        "body": "Look 1: red velvet wrap dress, sheer tights aur ankle boots. Classic Christmas, bina zyada effort ke."
+      },
+      {
+        "index": 1,
+        "imagePrompt": "SLIDE 2 OF 4\n\nVertical 4:5 portrait, two-panel split composition. Left panel: a clean flat lay on a cream linen backdrop showing an oversized cream cable-knit sweater, a red and green tartan pleated midi skirt, brown knee-high leather boots and a small tan shoulder bag with a red satin bow tied to the strap, with a small square of tartan fabric swatch held by a black binder clip in the bottom-left corner, plus a few pine sprigs and two small red Christmas ornaments. Right panel: the woman sitting casually on the arm of a cream sofa, smiling, holding a ceramic mug with both hands, wearing the same oversized cream cable-knit sweater, red and green tartan pleated midi skirt and brown knee-high boots, in the same cozy living room decorated for Christmas with cream walls, warm wooden floor and a decorated Christmas tree with softly blurred warm fairy lights behind her. Same warm golden evening lamplight with soft bokeh. Cozy, homely, festive mood. Upper third kept as soft plain background and lower fifth as clear floor and linen, uncluttered. No text, no letters, no logos, no numbers.\n\nMatch slide 1 exactly: same location, same lighting, same outfit and jewellery. Only her pose and the framing change. Attach slide 1's image alongside the character reference.\n\nVertical 4:5 portrait composition, photorealistic, natural lighting.\n\nSYNTHETIC CONTENT DECLARATION. This is a fully AI-generated fictional character created for this production. No real person, celebrity, public figure, influencer or existing model is depicted, referenced, named or impersonated anywhere in this shot. Any brand or product shown is referred to generically. There is no real individual's likeness or name in this prompt.\n\nCONTINUITY. The attached photograph shows the styled look for this shoot. Every frame features that same look: A young Indian woman in her mid-twenties with long dark brown hair, loosely waved and falling past her shoulders, parted slightly off-centre. Warm medium skin tone, dark brown almond-shaped eyes, full defined eyebrows, high cheekbones, a softly rounded jaw and a natural warm smile. Slim build, average height. Keep that look consistent.\n\nRESTRICTIONS. No extra props or accessories beyond those described. No subtitles or on-screen text. No watermarks or logos other than the product's own.\n\nPRIORITY ORDER: character identity, then scene and motion.",
+        "dialogue": "",
+        "headline": "Ghar pe chhoti party? Chunky sweater aur plaid skirt",
+        "body": "Knee-high boots add karo. Warm bhi rahoge aur look festive bhi lagega."
+      },
+      {
+        "index": 2,
+        "imagePrompt": "SLIDE 3 OF 4\n\nVertical 4:5 portrait, two-panel split composition. Left panel: a clean flat lay on a cream linen backdrop showing an emerald green velvet straight kurta with matching straight pants, a cream embroidered wool shawl, gold embroidered juttis and gold jhumka earrings, with a small square of emerald velvet fabric swatch held by a black binder clip in the bottom-left corner, plus a few pine sprigs and two small gold Christmas ornaments. Right panel: the woman standing gracefully, adjusting the cream embroidered wool shawl draped over one shoulder, wearing the same emerald green velvet kurta set, gold jhumkas and gold juttis, in the same cozy living room decorated for Christmas with cream walls, warm wooden floor and a decorated Christmas tree with softly blurred warm fairy lights behind her. Same warm golden evening lamplight with soft bokeh. Graceful, festive, Indian-fusion mood. Upper third kept as soft plain background and lower fifth as clear floor and linen, uncluttered. No text, no letters, no logos, no numbers.\n\nMatch slide 1 exactly: same location, same lighting, same outfit and jewellery. Only her pose and the framing change. Attach slide 1's image alongside the character reference.\n\nVertical 4:5 portrait composition, photorealistic, natural lighting.\n\nSYNTHETIC CONTENT DECLARATION. This is a fully AI-generated fictional character created for this production. No real person, celebrity, public figure, influencer or existing model is depicted, referenced, named or impersonated anywhere in this shot. Any brand or product shown is referred to generically. There is no real individual's likeness or name in this prompt.\n\nCONTINUITY. The attached photograph shows the styled look for this shoot. Every frame features that same look: A young Indian woman in her mid-twenties with long dark brown hair, loosely waved and falling past her shoulders, parted slightly off-centre. Warm medium skin tone, dark brown almond-shaped eyes, full defined eyebrows, high cheekbones, a softly rounded jaw and a natural warm smile. Slim build, average height. Keep that look consistent.\n\nRESTRICTIONS. No extra props or accessories beyond those described. No subtitles or on-screen text. No watermarks or logos other than the product's own.\n\nPRIORITY ORDER: character identity, then scene and motion.",
+        "dialogue": "",
+        "headline": "Desi touch chahiye? Emerald velvet kurta set try karo",
+        "body": "Gold jhumkas aur ek warm shawl. Family Christmas dinner ke liye ekdum sahi."
+      },
+      {
+        "index": 3,
+        "imagePrompt": "SLIDE 4 OF 4\n\nVertical 4:5 portrait, two-panel split composition. Left panel: a clean flat lay on a cream linen backdrop showing a black fitted turtleneck, a black satin midi slip skirt, a long camel wool overcoat, black pointed ankle boots and a small gold chain-strap bag, with a small square of camel wool fabric swatch held by a black binder clip in the bottom-left corner, plus a few pine sprigs and two small gold Christmas ornaments. Right panel: the woman mid-step as if heading out, one hand holding the lapel of the long camel wool overcoat worn open over the black turtleneck and black satin midi slip skirt, with black pointed ankle boots and the gold chain bag on her shoulder, in the same cozy living room decorated for Christmas with cream walls, warm wooden floor and a decorated Christmas tree with softly blurred warm fairy lights behind her. Same warm golden evening lamplight with soft bokeh. Chic, confident, night-out mood. Upper third kept as soft plain background and lower fifth as clear floor and linen, uncluttered. No text, no letters, no logos, no numbers.\n\nMatch slide 1 exactly: same location, same lighting, same outfit and jewellery. Only her pose and the framing change. Attach slide 1's image alongside the character reference.\n\nVertical 4:5 portrait composition, photorealistic, natural lighting.\n\nSYNTHETIC CONTENT DECLARATION. This is a fully AI-generated fictional character created for this production. No real person, celebrity, public figure, influencer or existing model is depicted, referenced, named or impersonated anywhere in this shot. Any brand or product shown is referred to generically. There is no real individual's likeness or name in this prompt.\n\nCONTINUITY. The attached photograph shows the styled look for this shoot. Every frame features that same look: A young Indian woman in her mid-twenties with long dark brown hair, loosely waved and falling past her shoulders, parted slightly off-centre. Warm medium skin tone, dark brown almond-shaped eyes, full defined eyebrows, high cheekbones, a softly rounded jaw and a natural warm smile. Slim build, average height. Keep that look consistent.\n\nRESTRICTIONS. No extra props or accessories beyond those described. No subtitles or on-screen text. No watermarks or logos other than the product's own.\n\nPRIORITY ORDER: character identity, then scene and motion.",
+        "dialogue": "",
+        "headline": "Late-night party ke liye long coat. Ab save karo!",
+        "body": "Turtleneck, satin skirt, camel coat. Saari 4 looks save karo aur batao, tumhara favourite kaunsa hai?"
+      }
+    ],
+    "caption": "Christmas party aa rahi hai aur outfit abhi tak decide nahi hua? 🎄 Yeh rahe 4 winter looks, har type ki party ke liye:\n\n❤️ Red velvet wrap dress: classic Christmas party\n🧶 Cable-knit sweater + tartan skirt: ghar pe cozy get-together\n💚 Emerald velvet kurta set + shawl: family Christmas dinner\n🧥 Turtleneck + satin skirt + long camel coat: late-night ya rooftop plans\n\nThand mein bhi festive dikhna mushkil nahi, bas layering sahi karo. ✨ Is carousel ko save karo for your next party outfit inspo, aur comments mein batao: Look 1, 2, 3 ya 4?",
+    "hashtags": [
+      "christmasoutfit",
+      "christmaspartylook",
+      "winteroutfits",
+      "winterfashionindia",
+      "partywearideas",
+      "outfitinspo",
+      "velvetdress",
+      "indowesternlook",
+      "winterlayering",
+      "festivefashion",
+      "ootdindia",
+      "christmasvibes"
+    ],
+    "removedTerms": [],
+    "respellings": [],
+    "hasStoryboard": false
+  },
+  "shots": {},
+  "notes": ""
+}
