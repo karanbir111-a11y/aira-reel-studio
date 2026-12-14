@@ -174,23 +174,37 @@ export function preservationBlock(opts: {
   }
 
   if (target === "video") {
+    // Phrased as what the shot IS rather than as a stack of "do not"s. Veo's
+    // guide asks for exclusions carried inside a positive description of the
+    // scene - its own example prefers "a desolate landscape with no buildings
+    // or roads" to a bare "no man-made structures" - and the constraint is
+    // unchanged, only its grammar.
     parts.push(
-    `SINGLE CONTINUOUS TAKE. This is ONE unbroken shot filmed in ONE location. Do not cut ` +
-      `away. Do not change the room, the background, the furniture, the time of day or the ` +
-      `lighting at any point. Do not change her outfit, hair or jewellery mid-shot. Do not ` +
-      `jump to a wide shot of a different place. The camera may move smoothly, and she may ` +
-      `move within the frame, but the viewer must never see a second location.`
+    `SINGLE CONTINUOUS TAKE. This is ONE unbroken shot, filmed in ONE location, running ` +
+      `from the first frame to the last with no cut and no change of scene. The room, the ` +
+      `background, the furniture, the time of day and the lighting hold exactly as ` +
+      `established for the whole shot, and so do her outfit, hair and jewellery. The ` +
+      `camera moves smoothly and she moves within the frame, with this single location ` +
+      `visible throughout and no second place ever entering the shot.`
     );
   }
 
+  // Same reasoning as the take lock: the frame is described by what it holds,
+  // with the exclusions attached to that description rather than standing on
+  // their own as a list of bans.
   parts.push(
     textInFrame
-      ? `RESTRICTIONS. No extra props or accessories beyond those described. The ONLY text ` +
-          `anywhere in the image is the headline and subhead specified above, spelled ` +
-          `exactly as given - no other caption, label, subtitle, watermark, number or ` +
-          `logo, other than the product's own.`
-      : `RESTRICTIONS. No extra props or accessories beyond those described. No subtitles or ` +
-          `on-screen text. No watermarks or logos other than the product's own.`
+      ? `FRAME CONTENTS. The frame holds exactly what is described above and nothing ` +
+          `further - her, her clothing and the setting, with no added props or ` +
+          `accessories. The only text anywhere in the image is the headline and subhead ` +
+          `specified above, spelled exactly as given, on an otherwise clean image ` +
+          `surface carrying no other caption, label, subtitle, watermark or number, and ` +
+          `no logo other than the product's own.`
+      : `FRAME CONTENTS. The frame holds exactly what is described above and nothing ` +
+          `further - her, her clothing and the setting, with no added props or ` +
+          `accessories. The image surface is clean photography, free of subtitles, ` +
+          `captions, burned-in words and numbers of any kind, and carries no watermark ` +
+          `or logo other than the product's own.`
   );
 
   parts.push(

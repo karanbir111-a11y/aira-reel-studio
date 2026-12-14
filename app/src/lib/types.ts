@@ -37,8 +37,35 @@ export type SlideTextMode = "embedded" | "separate";
 export interface ConceptScene {
   /** Reel only. A carousel slide is not on screen for a fixed time, so it is 0. */
   durationSec: number;
+  /**
+   * Reel only. Shot size, angle, lens and camera movement, stated on its own.
+   *
+   * Veo's prompting guide puts cinematography first in its formula and calls
+   * it the strongest lever on tone, so it is written as its own field rather
+   * than left for visualPrompt to mention in passing or forget.
+   *
+   * Optional: drafts written before this field still build, they just render
+   * without a camera line.
+   */
+  camera?: string;
   visualPrompt: string;
   dialogue?: string;
+  /**
+   * Reel only. How the line is delivered - Veo's guide writes delivery into
+   * the sentence that carries the quote ("says in a weary voice"), not as a
+   * separate direction.
+   */
+  delivery?: string;
+  /**
+   * Reel only. The background soundscape, for Veo's "Ambient noise:" line.
+   *
+   * Not decoration. Veo generates an audio track per clip, and a clip that
+   * describes no sound at all is the case where that pass has been seen to
+   * fail outright - naming the room tone gives it something to make.
+   */
+  ambience?: string;
+  /** Reel only. Specific diegetic sounds, for Veo's "SFX:" line. */
+  sfx?: string;
   /**
    * Carousel only: the large words on this slide. A carousel is read, not
    * watched, so this - not visualPrompt - carries the argument. Empty on reels.

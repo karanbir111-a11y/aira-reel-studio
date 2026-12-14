@@ -66,7 +66,15 @@ export async function POST(request: Request) {
       i === shotIndex
         ? carousel
           ? { ...s, visualPrompt: result.visualPrompt, headline: result.headline, body: result.body }
-          : { ...s, visualPrompt: result.visualPrompt, dialogue: result.dialogue }
+          : {
+              ...s,
+              camera: result.camera,
+              visualPrompt: result.visualPrompt,
+              dialogue: result.dialogue,
+              delivery: result.delivery,
+              ambience: result.ambience,
+              sfx: result.sfx,
+            }
         : s
     );
 

@@ -56,8 +56,12 @@ function assertNotTruncated(stopReason: string | null, what: string) {
 
 const SceneSchema = z.object({
   durationSec: z.number().describe("Seconds this scene is on screen. 0 for a carousel slide."),
+  camera: z.string().describe("REEL ONLY: shot size, angle, lens and camera movement for this shot, as one short phrase. Empty string on a carousel."),
   visualPrompt: z.string().describe("Prompt for a STILL image generator. No camera motion, no text."),
   dialogue: z.string().describe("What she says to camera in this shot. Empty string if she does not speak in it, and always empty on a carousel."),
+  delivery: z.string().describe("REEL ONLY: how the line is said, as a short phrase such as 'in a warm, conspiratorial tone'. Empty string when she does not speak, and always empty on a carousel."),
+  ambience: z.string().describe("REEL ONLY: the background soundscape of this shot, as a short phrase. Never empty on a reel. Always empty on a carousel."),
+  sfx: z.string().describe("REEL ONLY: specific sounds the action makes, as a short phrase. Empty string when the action makes none worth naming. Always empty on a carousel."),
   headline: z.string().describe("CAROUSEL ONLY: the large words on this slide. Empty string on a reel."),
   body: z.string().describe("CAROUSEL ONLY: the supporting line under the headline, or an empty string. Always empty on a reel."),
 });
@@ -298,8 +302,19 @@ Each scene becomes ONE generated ${SHOT_SECONDS}-second video shot featuring the
 character. The character is supplied separately as reference images.
 
 - Write EXACTLY {{SHOTS}} scenes. Each MUST have durationSec of ${SHOT_SECONDS}. Total is {{TOTAL}} seconds.
+- The renderer reads each shot in Veo's order: cinematography, then subject, then action,
+  then context, then style and ambiance. 'camera' carries the first of those; visualPrompt
+  carries the rest. Keep them separate - camera work written into visualPrompt arrives in
+  the wrong place and gets weighted as scene description.
+- 'camera' is one short phrase naming shot size, angle, lens and movement, drawn from the
+  renderer's own vocabulary: wide shot, medium shot, close-up, extreme close-up, two-shot,
+  low angle, eye level, high angle; static, slow pan, dolly in, dolly out, tracking shot,
+  crane shot, POV shot; shallow depth of field, deep focus, wide-angle lens, soft focus.
+  For example "Medium close-up, eye level, slow dolly in, shallow depth of field".
+  Vary it across shots - the same framing four times reads as a locked-off webcam.
 - visualPrompt describes a moving shot: the setting, her wardrobe, what she physically
-  does, camera framing, time of day, lighting and mood. Motion is expected and wanted.
+  does, time of day, lighting and mood. Motion is expected and wanted. Do NOT restate the
+  camera work here.
 - CONTINUITY IS THE DEFAULT. Scene 1 establishes the location, lighting, framing and
   her outfit. Scenes 2 and 3 keep ALL of those identical and change only what she does.
   The reel should read as one continuous moment, not a montage of different days.
@@ -312,6 +327,16 @@ character. The character is supplied separately as reference images.
 - Put NO text, letters, signage, logos, numbers or brand marks in visualPrompt. They
   render as garbled glyphs. Captions are added automatically from the voiceover.
 {{SPEECH}}
+- 'ambience' names the background soundscape of the shot in a few words, for example
+  "quiet room tone, faint traffic through a closed window". Fill it in on EVERY shot,
+  including silent ones. The renderer generates an audio track per clip, and a clip that
+  asks for no sound whatever is the case where that pass fails outright - a shot with no
+  dialogue needs its ambience more than a talking one does, not less.
+- 'sfx' names sounds the action itself makes, for example "fabric rustling, a hanger
+  clicking on the rail". Leave it empty when the action genuinely makes none.
+- 'delivery' says how the line is spoken, for example "in a warm, conspiratorial tone".
+  It describes the voice only - never her face, and never a gesture. Empty when she does
+  not speak in the shot.
 - voiceoverScript contains spoken words only. No stage directions, no scene labels,
   no emoji, no hashtags.
 - Set 'headline' and 'body' to empty strings on every scene. They exist for carousel
@@ -350,6 +375,8 @@ images.
 - Write EXACTLY {{SLIDES}} scenes. One scene is one slide.
 - Set durationSec to 0 on every scene. A slide is held as long as the reader holds it.
 - Set 'dialogue' to an empty string on every scene. Nobody speaks - this is read.
+- Set 'camera', 'delivery', 'ambience' and 'sfx' to empty strings on every scene. They
+  direct a video renderer; a slide is a still image and has no camera move or soundtrack.
 - Set voiceoverScript to an empty string. Set musicMood to an empty string. A carousel
   has no audio track, and inventing one produces fields the pipeline will discard.
 
@@ -486,7 +513,10 @@ function personaContract(targetSeconds: number, speaking: boolean): string {
 - voiceoverScript is the full dialogue joined together, so captions can be timed from it.
   It is DISPLAYED on screen, not spoken, so write it in normal readable spelling: the
   same words as dialogue, without the phonetic spelling the pronunciation rules ask for.`
-    : `- She does not speak on camera. Leave every 'dialogue' field as an empty string.
+    : `- She does not speak on camera. Leave every 'dialogue' and 'delivery' field as an
+  empty string. Still fill in 'ambience' on every shot, and 'sfx' where the action makes
+  a sound: a silent shot is the one that most needs its soundscape named, because the
+  renderer's audio pass fails when a clip asks for no sound at all.
 - voiceoverScript is narration laid over the footage, roughly 2.5 words per second,
   so about ${Math.round(shots * SHOT_SECONDS * 2.4)} words for ${shots * SHOT_SECONDS} seconds. Count before answering.`;
 
@@ -754,12 +784,28 @@ const ReviseSchema = z.object({
   notApplicableReason: z.string().describe(
     "Why it could not be done within this shot. Required when applied is false, empty otherwise."
   ),
+  camera: z.string().describe(
+    "REEL ONLY: the revised camera phrase - shot size, angle, lens, movement - or the " +
+    "original unchanged. Empty string on a carousel."
+  ),
   visualPrompt: z.string().describe(
     "The revised visual prompt. When applied is false, return the original unchanged."
   ),
   dialogue: z.string().describe(
     "The revised spoken line, or the original unchanged. Empty string if she does not speak " +
     "in this shot and did not before."
+  ),
+  delivery: z.string().describe(
+    "REEL ONLY: how the revised line is said, or the original unchanged. Empty string when " +
+    "she does not speak, and on a carousel."
+  ),
+  ambience: z.string().describe(
+    "REEL ONLY: the revised background soundscape, or the original unchanged. Never empty " +
+    "on a reel. Empty string on a carousel."
+  ),
+  sfx: z.string().describe(
+    "REEL ONLY: the revised sounds the action makes, or the original unchanged. May be " +
+    "empty. Empty string on a carousel."
   ),
   headline: z.string().describe(
     "CAROUSEL ONLY: the revised headline for this slide, or the original unchanged. " +
@@ -791,7 +837,12 @@ together.
 
 # WHAT YOU MAY CHANGE
 
-Only the shot you are given, and only its visualPrompt and dialogue.
+Only the shot you are given, and only its camera, visualPrompt, dialogue, delivery,
+ambience and sfx.
+
+Every one of those must come back, changed or not. A field you leave out is a field the
+operator loses: returning an empty 'ambience' on a reel strips the shot's soundscape and
+is the case where the renderer's audio pass fails outright.
 
 # HARD CONSTRAINTS
 
@@ -870,8 +921,16 @@ export interface ReviseRequest {
 export interface ReviseResult {
   applied: boolean;
   notApplicableReason: string;
+  /** Reel only: shot size, angle, lens and movement. */
+  camera: string;
   visualPrompt: string;
   dialogue: string;
+  /** Reel only: how the line is spoken. */
+  delivery: string;
+  /** Reel only: background soundscape. Never empty on a reel. */
+  ambience: string;
+  /** Reel only: sounds the action makes. May be empty. */
+  sfx: string;
   headline: string;
   body: string;
   changed: string[];

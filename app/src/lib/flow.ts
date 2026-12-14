@@ -95,6 +95,17 @@ export function buildFlowPackage(opts: {
   const shots: FlowShot[] = concept.scenes.map((scene, i) => {
     const visual = redactTerms(scene.visualPrompt, redact);
     const line = redactTerms((scene.dialogue ?? "").trim(), redact);
+    // Veo's own prompt formula is cinematography, subject, action, context,
+    // style - in that order, with cinematography called the strongest lever on
+    // tone. These are optional on the scene so that drafts written before the
+    // fields existed still build; they just render without those lines.
+    const camera = redactTerms((scene.camera ?? "").trim(), redact);
+    const delivery = redactTerms((scene.delivery ?? "").trim(), redact);
+    const ambience = redactTerms((scene.ambience ?? "").trim(), redact);
+    const sfx = redactTerms((scene.sfx ?? "").trim(), redact);
+    [camera, delivery, ambience, sfx].forEach((f) =>
+      f.removed.forEach((t) => removed.add(t))
+    );
     // Slide copy is brand-facing text the operator will publish, so it goes
     // through redaction too: a brand name that gets a generation refused is
     // the same brand name whether it is spoken or printed on the slide.
@@ -171,8 +182,36 @@ export function buildFlowPackage(opts: {
         ? undefined
         : [
             `SHOT ${i + 1} OF ${concept.scenes.length}`,
+            // Cinematography first, then the scene. Veo's guide puts the shot
+            // before the subject, and the framing line rides with it because
+            // the renderer has to be told the delivery format too.
+            [
+              // Claude writes the phrase without a terminator, so one is added
+              // here rather than letting it run into the framing sentence.
+              camera.text ? camera.text.replace(/[.\s]*$/, "") + "." : "",
+              `Vertical 9:16 portrait framing, photorealistic, cinematic colour.`,
+            ]
+              .filter(Boolean)
+              .join(" "),
             visual.text,
-            spoken.text ? `She looks at the camera and says: "${spoken.text}"` : "",
+            // Veo takes the spoken line in quotation marks inside a sentence
+            // that describes the delivery. A colon before the quote, and the
+            // delivery left unsaid, is not the shape its guide documents.
+            spoken.text
+              ? `She looks into the lens and says${
+                  delivery.text ? `, ${delivery.text}` : ""
+                }, "${spoken.text}"`
+              : "",
+            // "Ambient noise:" and "SFX:" are Veo's own labels for the audio
+            // pass. Naming the soundscape is not decoration: a clip that asks
+            // for no sound at all is the case where that pass has been seen to
+            // fail outright, taking the whole generation with it.
+            [
+              ambience.text ? `Ambient noise: ${ambience.text}` : "",
+              sfx.text ? `SFX: ${sfx.text}` : "",
+            ]
+              .filter(Boolean)
+              .join("\n"),
             videoLocks,
           ]
             .filter(Boolean)
