@@ -61,6 +61,8 @@ export function buildFlowPackage(opts: {
   const carousel = format === "carousel";
   const character = readCharacter();
   const speaking = concept.scenes.some((s) => (s.dialogue ?? "").trim());
+  // Older concepts carry no language, and every one of them was Hinglish.
+  const language = concept.language ?? "hinglish";
 
   const removed = new Set<string>();
   // Keyed by original word so the same respelling across shots reports once.
@@ -76,6 +78,7 @@ export function buildFlowPackage(opts: {
     product: safeProduct?.text,
     productImages: productImages.length,
     speaking,
+    language,
   });
   const burnsInText = carousel && slideTextMode === "embedded";
   const imageLocks = preservationBlock({
@@ -119,7 +122,10 @@ export function buildFlowPackage(opts: {
     // word has to be spelled the way an English reader would have to spell it
     // to say it right. Dialogue only - the visual prompt is not spoken, and
     // the voiceover script becomes on-screen captions and stays readable.
-    const spoken = respellHinglish(line.text);
+    // English lines are left alone: the respelling would turn English "main"
+    // into "mei".
+    const spoken =
+      language === "english" ? { text: line.text, changes: [] } : respellHinglish(line.text);
     spoken.changes.forEach((c) => respelled.set(c.from, c.to));
 
     const stillPath =

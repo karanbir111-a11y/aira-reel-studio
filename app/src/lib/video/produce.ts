@@ -243,7 +243,11 @@ export async function producePersonaReel(opts: {
   // When any shot has dialogue she talks on camera: Veo generates her voice,
   // so no TTS track is made and the clips keep their own audio.
   const speaking = concept.scenes.some((s) => (s.dialogue ?? "").trim());
-  const locks = preservationBlock({ character, speaking });
+  const locks = preservationBlock({
+    character,
+    speaking,
+    language: concept.language ?? "hinglish",
+  });
 
   const refs = personaReferences();
   if (refs.length === 0) {
@@ -258,6 +262,9 @@ export async function producePersonaReel(opts: {
 
   if (speaking) {
     say("she speaks on camera - Veo will generate her voice");
+  } else if (!concept.voiceoverScript.trim()) {
+    // A voiceless reel: the clips keep their ambience and the music sits on top.
+    say("no voice - clips keep their own ambience");
   } else {
     say("synthesising voiceover");
     const wav = await synthesizeVoiceover(concept.voiceoverScript);
@@ -313,7 +320,8 @@ export async function producePersonaReel(opts: {
     audioPath,
     script: concept.voiceoverScript,
     musicPath,
-    keepClipAudio: speaking,
+    // A voiceless reel has no narration to replace the clips' ambience with.
+    keepClipAudio: speaking || !audioPath,
     outPath: path.join(workDir, "reel.mp4"),
   });
 

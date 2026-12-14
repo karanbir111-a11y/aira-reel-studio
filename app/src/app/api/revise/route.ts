@@ -3,7 +3,7 @@ import { reviseShot } from "@/lib/claude";
 import { buildFlowPackageFor } from "@/lib/flow";
 import { readDraft, writeDraft } from "@/lib/drafts";
 import { scrapeProducts, productsBrief } from "@/lib/product";
-import type { Draft } from "@/lib/types";
+import { audioModeOf, type Draft } from "@/lib/types";
 
 export const maxDuration = 300;
 
@@ -55,6 +55,7 @@ export async function POST(request: Request) {
       feedback,
       product,
       speaking: draft.speaking,
+      language: draft.language ?? draft.concept.language ?? "hinglish",
       format: draft.format,
     });
 
@@ -82,7 +83,10 @@ export async function POST(request: Request) {
     // it or the burned-in text drifts out of sync with the new audio. A
     // carousel has no caption track, and rebuilding this from empty dialogues
     // would only overwrite the field with "".
-    const concept = carousel
+    // Only on-camera dialogue makes up the caption script. Narration and a
+    // voiceless reel keep theirs as written - rebuilding from empty dialogue
+    // would wipe the narration.
+    const concept = carousel || audioModeOf(draft) !== "speaks"
       ? { ...draft.concept, scenes }
       : {
           ...draft.concept,

@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import type { SpokenLanguage } from "./types";
 
 const FILE = path.join(process.cwd(), "..", "data", "character.json");
 
@@ -60,9 +61,25 @@ export function characterVisualBlock(c: CharacterIdentity): string {
   return `${c.appearance} ${c.distinguishingMarks}`.trim();
 }
 
-/** Voice identity, for video prompts only. */
-export function characterVoiceBlock(c: CharacterIdentity): string {
-  return `${c.voice} ${c.speakingStyle}`.trim();
+/**
+ * Voice identity, for video prompts only.
+ *
+ * The saved speaking style names her language mix, so an English reel drops
+ * the sentences that mention Hindi rather than send Veo two contradicting
+ * instructions about what language she speaks.
+ */
+export function characterVoiceBlock(
+  c: CharacterIdentity,
+  language: SpokenLanguage = "hinglish"
+): string {
+  const style =
+    language === "english"
+      ? c.speakingStyle
+          .split(/(?<=[.!?])\s+/)
+          .filter((sentence) => !/hinglish|hindi/i.test(sentence))
+          .join(" ")
+      : c.speakingStyle;
+  return `${c.voice} ${style}`.trim();
 }
 
 /**
@@ -83,6 +100,8 @@ export function preservationBlock(opts: {
    */
   productImages?: number;
   speaking?: boolean;
+  /** What she speaks when speaking is true. Defaults to "hinglish". */
+  language?: SpokenLanguage;
   /**
    * Image generation refuses prompts that read as face preservation or face
    * swapping, so the still path gets continuity-of-styling wording instead of
@@ -100,8 +119,8 @@ export function preservationBlock(opts: {
   textInFrame?: boolean;
 }): string {
   const {
-    character, product, productImages = 0, speaking, target = "video",
-    textInFrame = false,
+    character, product, productImages = 0, speaking, language = "hinglish",
+    target = "video", textInFrame = false,
   } = opts;
 
   const parts: string[] = [
@@ -158,7 +177,7 @@ export function preservationBlock(opts: {
 
   if (speaking) {
     parts.push(
-      `VOICE IDENTITY LOCK. ${characterVoiceBlock(character)} ` +
+      `VOICE IDENTITY LOCK. ${characterVoiceBlock(character, language)} ` +
         `Keep this same voice identity, tone, pitch and accent in every scene. ` +
         `Only pace and expressiveness may vary. Maintain accurate lip-sync and finish the ` +
         `dialogue within the scene duration without rushing or cutting off the ending.`
@@ -167,9 +186,12 @@ export function preservationBlock(opts: {
     // borderline words. It is a nudge, not a control: what actually decides
     // pronunciation is how the Hindi words are spelled - see hinglish.ts.
     parts.push(
-      `SPOKEN LANGUAGE. She speaks Hinglish - Hindi and English mixed in one sentence - ` +
-        `in a native Indian English accent. The Hindi words are written phonetically in ` +
-        `Latin script: read them as Hindi, not as English words that happen to look similar.`
+      language === "english"
+        ? `SPOKEN LANGUAGE. She speaks English only, in a natural Indian English accent. ` +
+            `Every word of her dialogue is English.`
+        : `SPOKEN LANGUAGE. She speaks Hinglish - Hindi and English mixed in one sentence - ` +
+            `in a native Indian English accent. The Hindi words are written phonetically in ` +
+            `Latin script: read them as Hindi, not as English words that happen to look similar.`
     );
   }
 

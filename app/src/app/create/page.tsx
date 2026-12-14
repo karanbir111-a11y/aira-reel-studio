@@ -22,7 +22,7 @@ import {
 import { FlowRunSheet } from "@/components/flow-run-sheet";
 import type {
   Config, ConceptGeneration, VideoConcept, Draft, DraftShot, FlowPackage,
-  PostFormat, SlideTextMode,
+  PostFormat, SlideTextMode, AudioMode, SpokenLanguage,
 } from "@/lib/types";
 
 type Stage =
@@ -104,7 +104,10 @@ export default function CreatePage() {
   const refUploadRef = useRef<HTMLInputElement>(null);
   const [format, setFormat] = useState<PostFormat>("reel");
   const [targetSeconds, setTargetSeconds] = useState(32);
-  const [speaking, setSpeaking] = useState(true);
+  // Voiceless by default: a voice is something the operator opts into.
+  const [audio, setAudio] = useState<AudioMode>("none");
+  const [language, setLanguage] = useState<SpokenLanguage>("hinglish");
+  const speaking = audio === "speaks";
   const [slideCount, setSlideCount] = useState(6);
   const [slideTextMode, setSlideTextMode] = useState<SlideTextMode>("separate");
   const [override, setOverride] = useState(false);
@@ -283,7 +286,7 @@ export default function CreatePage() {
           references: liveRefs, prompt, productUrls: liveProductUrls, productImages,
           referenceImages,
           configName: brief, renderMode: "persona",
-          format, targetSeconds, speaking, slideCount, slideTextMode,
+          format, targetSeconds, speaking, audio, language, slideCount, slideTextMode,
         }),
       });
       await readStream(res, (e) => {
@@ -402,6 +405,8 @@ export default function CreatePage() {
           productImages,
           targetSeconds,
           speaking,
+          audio,
+          language,
           format,
           slideCount,
           slideTextMode,
@@ -788,17 +793,39 @@ export default function CreatePage() {
                 </div>
                 <div className="space-y-2">
                   <Label>Audio</Label>
-                  <Select value={speaking ? "speaks" : "voiceover"} onValueChange={(v) => setSpeaking(v === "speaks")}>
+                  <Select value={audio} onValueChange={(v) => setAudio(v as AudioMode)}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
+                      <SelectItem value="none">No voice — visuals and music only</SelectItem>
                       <SelectItem value="speaks">She speaks to camera (lip-synced)</SelectItem>
                       <SelectItem value="voiceover">Voiceover over footage</SelectItem>
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">
-                    {speaking ? "Her voice is generated per shot and locked to her identity." : "A narrator track is laid over silent footage."}
+                    {audio === "none"
+                      ? "Nobody speaks. The story is told through the shots, with ambient sound and a music bed."
+                      : speaking
+                        ? "Her voice is generated per shot and locked to her identity."
+                        : "A narrator track is laid over silent footage."}
                   </p>
                 </div>
+                {audio !== "none" && (
+                  <div className="space-y-2">
+                    <Label>Language</Label>
+                    <Select value={language} onValueChange={(v) => setLanguage(v as SpokenLanguage)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="hinglish">Hindi + English (Hinglish)</SelectItem>
+                        <SelectItem value="english">English only</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      {language === "english"
+                        ? "Every spoken word is in English."
+                        : "Hindi and English mixed the way people actually talk, written in Latin script."}
+                    </p>
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -930,7 +957,9 @@ export default function CreatePage() {
 
               {/* A carousel has no audio at all, so this field stays empty and
                   showing it reads as a generation that came back broken. */}
-              {!carousel && (
+              {/* A voiceless reel has no script either; an empty box here would
+                  read as something that failed to generate. */}
+              {!carousel && concept.audio !== "none" && (
                 <div className="space-y-2">
                   <Label>Voiceover</Label>
                   <p className="text-xs text-muted-foreground">
@@ -1021,7 +1050,7 @@ export default function CreatePage() {
                           editor here, an edit to the voiceover above changes the TTS track
                           and the captions but never reaches the prompt pasted into Flow,
                           so the rendered clip keeps saying the original line. */}
-                      {carousel ? null : editing ? (
+                      {carousel || concept.audio === "none" ? null : editing ? (
                         <Textarea rows={1} value={s.dialogue ?? ""}
                           placeholder="Spoken on camera in this shot (leave empty for no dialogue)"
                           onChange={(e) =>

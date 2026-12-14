@@ -34,6 +34,26 @@ export type PostFormat = "reel" | "carousel";
  */
 export type SlideTextMode = "embedded" | "separate";
 
+/**
+ * Where a reel's words come from, if anywhere.
+ *
+ * "none" is a voiceless reel: no dialogue, no narration, only the clips' own
+ * ambience and the music bed. "speaks" has her talk on camera, with Veo
+ * generating her voice. "voiceover" lays a narration track over the footage.
+ */
+export type AudioMode = "none" | "speaks" | "voiceover";
+
+/** The language of whatever is spoken. Ignored when nothing is. */
+export type SpokenLanguage = "hinglish" | "english";
+
+/**
+ * Concepts and drafts made before AudioMode existed only recorded whether she
+ * spoke, and a reel that did not was always narrated.
+ */
+export function audioModeOf(o: { audio?: AudioMode; speaking?: boolean }): AudioMode {
+  return o.audio ?? (o.speaking ? "speaks" : "voiceover");
+}
+
 export interface ConceptScene {
   /** Reel only. A carousel slide is not on screen for a fixed time, so it is 0. */
   durationSec: number;
@@ -94,6 +114,13 @@ export interface VideoConcept {
   hashtags: string[];
   /** Reel only. Empty on a carousel. */
   musicMood: string;
+  /**
+   * Reel only. Stamped on by the concepts route from the operator's choice,
+   * not written by the model. Absent on concepts made before it existed.
+   */
+  audio?: AudioMode;
+  /** Reel only. Absent on older concepts, which were all Hinglish. */
+  language?: SpokenLanguage;
 }
 
 export interface ConceptGeneration {
@@ -273,8 +300,12 @@ export interface Draft {
   productImages: string[];
   /** Reel only. Ignored on a carousel, which is sized in slides not seconds. */
   targetSeconds: number;
-  /** Reel only. A carousel has no audio track at all. */
+  /** Reel only. A carousel has no audio track at all. True only for "speaks". */
   speaking: boolean;
+  /** Reel only. Absent on drafts saved before it existed - see audioModeOf. */
+  audio?: AudioMode;
+  /** Reel only. Absent on older drafts, which were all Hinglish. */
+  language?: SpokenLanguage;
   format: PostFormat;
   /** Carousel only: how many swipes. */
   slideCount: number;

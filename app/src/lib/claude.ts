@@ -1,7 +1,14 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import type { ConceptGeneration, PostFormat, SlideTextMode, VideoConcept } from "./types";
+import type {
+  AudioMode,
+  ConceptGeneration,
+  PostFormat,
+  SlideTextMode,
+  SpokenLanguage,
+  VideoConcept,
+} from "./types";
 import { SHOT_SECONDS } from "./cost";
 
 // Bump on any change to the layers below. Major = behavioural/safety,
@@ -499,12 +506,46 @@ are Hindi. Spelling is the only control over pronunciation. These are requiremen
 - Latin script only. Devanagari renders as garbled glyphs further down the pipeline.`;
 
 /**
- * Shots are a fixed 8 seconds each, so the requested duration decides how many
- * there are - and whether she talks changes where the audio comes from.
+ * Says which language the spoken words are in. Only used when something is
+ * spoken; the Hinglish pronunciation rules are a separate block, because they
+ * only apply when Veo, not a TTS voice, is the one saying the line.
  */
-function personaContract(targetSeconds: number, speaking: boolean): string {
+function languageContract(language: SpokenLanguage, audio: AudioMode): string {
+  const what = audio === "speaks" ? "Every 'dialogue' line and voiceoverScript" : "voiceoverScript";
+  return language === "english"
+    ? `# SPOKEN LANGUAGE: ENGLISH
+
+${what} must be entirely in natural, conversational English. Do not use Hindi or
+Hinglish words or phrases - not "yaar", not "bas", not "achha", none. This overrides any
+language mix described in the brand rules or the character notes. Captions, hook,
+title and caption copy follow the same rule.`
+    : `# SPOKEN LANGUAGE: HINGLISH
+
+${what} must be in natural Hinglish: Hindi and English mixed the way young urban Indians
+actually talk, written in Latin script only - never Devanagari.`;
+}
+
+/**
+ * Shots are a fixed 8 seconds each, so the requested duration decides how many
+ * there are - and the audio mode decides where the sound comes from.
+ */
+function personaContract(
+  targetSeconds: number,
+  audio: AudioMode,
+  language: SpokenLanguage
+): string {
   const shots = Math.max(1, Math.round(targetSeconds / SHOT_SECONDS));
-  const speech = speaking
+  const speaking = audio === "speaks";
+  const speech = audio === "none"
+    ? `- This is a VOICELESS reel. Nobody speaks and there is no narration. Leave every
+  'dialogue' and 'delivery' field as an empty string, and set voiceoverScript to an empty
+  string. The story has to land through what she does, the framing and the music alone,
+  so make each shot's action carry its beat unmistakably.
+- Still fill in 'ambience' on every shot, and 'sfx' where the action makes a sound: a
+  silent shot is the one that most needs its soundscape named, because the renderer's
+  audio pass fails when a clip asks for no sound at all.
+- musicMood matters more than usual here, since the music carries the pacing. Be specific.`
+    : speaking
     ? `- She SPEAKS TO CAMERA. Give every scene a 'dialogue' line: the exact words she says,
   at most ${Math.floor(SHOT_SECONDS * 2.4)} words per ${SHOT_SECONDS}-second shot so it is never rushed. Write it the way she talks,
   not the way copy is written.
@@ -524,7 +565,14 @@ function personaContract(targetSeconds: number, speaking: boolean): string {
     .replace("{{TOTAL}}", String(shots * SHOT_SECONDS))
     .replace("{{SPEECH}}", speech);
 
-  return speaking ? `${base}\n\n${HINGLISH_CONTRACT}` : base;
+  return [
+    base,
+    audio === "none" ? "" : languageContract(language, audio),
+    // The pronunciation rules exist for Veo's English-trained speech stack.
+    speaking && language === "hinglish" ? HINGLISH_CONTRACT : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 /**
@@ -566,8 +614,10 @@ export interface ConceptRequest {
   format?: PostFormat;
   /** Drives shot count: each generated shot is a fixed 8 seconds. Reel only. */
   targetSeconds?: number;
-  /** When true she talks to camera and Veo generates her speech. Reel only. */
-  speaking?: boolean;
+  /** Voiceless, talking to camera, or narrated. Reel only. Defaults to "none". */
+  audio?: AudioMode;
+  /** What any spoken words are in. Reel only. Defaults to "hinglish". */
+  language?: SpokenLanguage;
   /** How many slides the carousel has. Carousel only. */
   slideCount?: number;
   /** Whether slide copy is generated into the image or overlaid later. */
@@ -593,7 +643,8 @@ export function conceptSystemPrompt(req: ConceptRequest): string {
     renderMode,
     format = "reel",
     targetSeconds = 24,
-    speaking = false,
+    audio = "none",
+    language = "hinglish",
     slideCount = 6,
     slideTextMode = "separate",
   } = req;
@@ -617,7 +668,7 @@ export function conceptSystemPrompt(req: ConceptRequest): string {
     carousel
       ? carouselContract(slideCount, slideTextMode)
       : renderMode === "persona"
-        ? personaContract(targetSeconds, speaking)
+        ? personaContract(targetSeconds, audio, language)
         : STILLS_CONTRACT,
     // Sits after the contract so it corrects the Layer 3 wording the model has
     // just read, rather than being contradicted by it.
@@ -915,6 +966,8 @@ export interface ReviseRequest {
   feedback: string;
   product?: string;
   speaking: boolean;
+  /** Defaults to "hinglish", which is what every draft before it was. */
+  language?: SpokenLanguage;
   format?: PostFormat;
 }
 
@@ -947,7 +1000,9 @@ export interface ReviseResult {
  * still reads into the next one, without seeing the shots around it.
  */
 export async function reviseShot(req: ReviseRequest): Promise<ReviseResult> {
-  const { concept, shotIndex, feedback, product, speaking, format = "reel" } = req;
+  const {
+    concept, shotIndex, feedback, product, speaking, language = "hinglish", format = "reel",
+  } = req;
   const carousel = format === "carousel";
 
   const scene = concept.scenes[shotIndex];
@@ -962,7 +1017,13 @@ export async function reviseShot(req: ReviseRequest): Promise<ReviseResult> {
   const system = [
     carousel ? REVISE_CAROUSEL_CONTRACT : REVISE_CONTRACT,
     // Pronunciation rules only matter for words that get spoken aloud.
-    !carousel && speaking ? HINGLISH_CONTRACT : "",
+    !carousel && speaking ? languageContract(language, "speaks") : "",
+    !carousel && speaking && language === "hinglish" ? HINGLISH_CONTRACT : "",
+    // Without this the model reads the dialogue field as a gap to fill and
+    // writes her a line in a reel that was deliberately voiceless.
+    !carousel && !speaking
+      ? `# SHE DOES NOT SPEAK\n\nThis reel has no on-camera dialogue. Keep 'dialogue' and 'delivery' as empty strings.`
+      : "",
   ]
     .filter(Boolean)
     .join("\n\n---\n\n");
@@ -1002,7 +1063,7 @@ export async function reviseShot(req: ReviseRequest): Promise<ReviseResult> {
     // The word budget exists because dialogue drives caption timing. A slide
     // has no timeline to overrun, so imposing one here would block edits for
     // a reason that does not apply.
-    carousel
+    carousel || !speaking
       ? ""
       : `# BUDGET\n\nThe original line is ${wordCount} words. Stay within 15% of that.`,
   ]

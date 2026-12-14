@@ -1,6 +1,6 @@
 import { readConfigs } from "@/lib/csv";
 import { generateConcepts, type RenderMode } from "@/lib/claude";
-import type { PostFormat, SlideTextMode } from "@/lib/types";
+import type { AudioMode, PostFormat, SlideTextMode, SpokenLanguage } from "@/lib/types";
 import { scrapeReels } from "@/lib/apify";
 import { uploadVideo, analyzeVideo, analyzeImages, type InlineImage } from "@/lib/gemini";
 import fs from "fs";
@@ -134,7 +134,15 @@ export async function POST(request: Request) {
     ? body.referenceImages.map(String).filter(Boolean)
     : [];
   const targetSeconds: number = Number(body.targetSeconds) || 24;
-  const speaking: boolean = Boolean(body.speaking);
+  // Voiceless unless asked otherwise. An old client that only sends 'speaking'
+  // still gets what it meant.
+  const audio: AudioMode =
+    body.audio === "speaks" || body.audio === "voiceover" || body.audio === "none"
+      ? body.audio
+      : body.speaking === true
+        ? "speaks"
+        : "none";
+  const language: SpokenLanguage = body.language === "english" ? "english" : "hinglish";
   const format: PostFormat = body.format === "carousel" ? "carousel" : "reel";
   const slideCount: number = Number(body.slideCount) || 6;
   const slideTextMode: SlideTextMode =
@@ -278,10 +286,29 @@ export async function POST(request: Request) {
           renderMode,
           format,
           targetSeconds,
-          speaking,
+          audio,
+          language,
           slideCount,
           slideTextMode,
         });
+
+        // Stamped on so every later step - Flow prompts, revisions, rendering -
+        // knows the choice without each route having to be told it again. A
+        // voiceless reel is also cleared here in case the model wrote words
+        // anyway: a stray line would come back as speech or captions.
+        if (format === "reel") {
+          generation.concepts = generation.concepts.map((c) => ({
+            ...c,
+            audio,
+            language,
+            ...(audio === "none"
+              ? {
+                  voiceoverScript: "",
+                  scenes: c.scenes.map((s) => ({ ...s, dialogue: "", delivery: "" })),
+                }
+              : {}),
+          }));
+        }
 
         sse(controller, {
           type: "done", generation, renderMode, format, configName, productUrls,
