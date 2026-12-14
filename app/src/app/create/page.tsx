@@ -986,6 +986,24 @@ export default function CreatePage() {
                         </>
                       ))}
 
+                      {/* Camera sits above the visual prompt because that is the order
+                          the renderer reads them in - Veo's formula opens with
+                          cinematography - and a review screen that lists them the
+                          other way round teaches the wrong mental model of the shot. */}
+                      {carousel ? null : editing ? (
+                        <Input value={s.camera ?? ""}
+                          placeholder="Camera — shot size, angle, lens, movement"
+                          onChange={(e) =>
+                            updateConcept({
+                              scenes: concept.scenes.map((x, j) =>
+                                j === i ? { ...x, camera: e.target.value } : x),
+                            })} />
+                      ) : (s.camera ?? "").trim() ? (
+                        <p className="text-xs text-muted-foreground">
+                          <span className="font-medium text-foreground">Camera</span> · {s.camera}
+                        </p>
+                      ) : null}
+
                       {editing ? (
                         <Textarea rows={2} value={s.visualPrompt}
                           placeholder={carousel ? "The picture on this slide" : undefined}
@@ -1014,6 +1032,65 @@ export default function CreatePage() {
                       ) : (s.dialogue ?? "").trim() ? (
                         <p className="text-sm">&ldquo;{s.dialogue}&rdquo;</p>
                       ) : null}
+
+                      {/* Delivery only means anything alongside a spoken line, which is
+                          also what the contract asks for: empty when she does not speak. */}
+                      {carousel || !(s.dialogue ?? "").trim() ? null : editing ? (
+                        <Input value={s.delivery ?? ""}
+                          placeholder="Delivery — how she says it, e.g. in a warm, conspiratorial tone"
+                          onChange={(e) =>
+                            updateConcept({
+                              scenes: concept.scenes.map((x, j) =>
+                                j === i ? { ...x, delivery: e.target.value } : x),
+                            })} />
+                      ) : (s.delivery ?? "").trim() ? (
+                        <p className="text-xs text-muted-foreground">
+                          <span className="font-medium text-foreground">Delivery</span> · {s.delivery}
+                        </p>
+                      ) : null}
+
+                      {carousel ? null : editing ? (
+                        <>
+                          <Input value={s.ambience ?? ""}
+                            placeholder="Ambient noise — the room's soundscape (fill this in on every shot)"
+                            onChange={(e) =>
+                              updateConcept({
+                                scenes: concept.scenes.map((x, j) =>
+                                  j === i ? { ...x, ambience: e.target.value } : x),
+                              })} />
+                          <Input value={s.sfx ?? ""}
+                            placeholder="SFX — sounds the action makes (optional)"
+                            onChange={(e) =>
+                              updateConcept({
+                                scenes: concept.scenes.map((x, j) =>
+                                  j === i ? { ...x, sfx: e.target.value } : x),
+                              })} />
+                        </>
+                      ) : (
+                        <>
+                          {(s.ambience ?? "").trim() && (
+                            <p className="text-xs text-muted-foreground">
+                              <span className="font-medium text-foreground">Ambient noise</span> · {s.ambience}
+                            </p>
+                          )}
+                          {(s.sfx ?? "").trim() && (
+                            <p className="text-xs text-muted-foreground">
+                              <span className="font-medium text-foreground">SFX</span> · {s.sfx}
+                            </p>
+                          )}
+                        </>
+                      )}
+
+                      {/* Worth a warning rather than a silent gap: every generation that
+                          has failed here with "Audio generation failed" was a clip that
+                          described no sound at all. Drafts written before the field
+                          existed land here too, which is exactly when it is useful. */}
+                      {!carousel && !editing && !(s.ambience ?? "").trim() && (
+                        <p className="text-xs text-yellow-400">
+                          No ambient noise set — the renderer&rsquo;s audio pass has failed on
+                          clips that describe no sound. Edit the shot to add one.
+                        </p>
+                      )}
                     </div>
                   </div>
                 ))}
