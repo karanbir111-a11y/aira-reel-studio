@@ -106,6 +106,9 @@ function respellWord(word: string): string | null {
  * Dialogue only. It must not run over a visual prompt, where nothing is
  * spoken, or over the voiceover script, which becomes on-screen captions and
  * has to stay readable.
+ *
+ * Idempotent - every output spelling is left alone on a second pass - so it is
+ * safe to run when the line is written and again when the prompt is built.
  */
 export function respellHinglish(text: string): { text: string; changes: Respelling[] } {
   // Keyed by the original word so the same word appearing twice is reported

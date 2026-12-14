@@ -2,6 +2,7 @@ import { readConfigs } from "@/lib/csv";
 import { generateConcepts, type RenderMode } from "@/lib/claude";
 import type { AudioMode, PostFormat, SlideTextMode, SpokenLanguage } from "@/lib/types";
 import { scrapeReels } from "@/lib/apify";
+import { respellHinglish } from "@/lib/hinglish";
 import { uploadVideo, analyzeVideo, analyzeImages, type InlineImage } from "@/lib/gemini";
 import fs from "fs";
 import path from "path";
@@ -306,7 +307,17 @@ export async function POST(request: Request) {
                   voiceoverScript: "",
                   scenes: c.scenes.map((s) => ({ ...s, dialogue: "", delivery: "" })),
                 }
-              : {}),
+              : audio === "speaks" && language === "hinglish"
+                ? {
+                    // Respelled now rather than only when the Flow prompt is
+                    // built, so the line on the concept screen is exactly what
+                    // the video model is given to say.
+                    scenes: c.scenes.map((s) => ({
+                      ...s,
+                      dialogue: respellHinglish(s.dialogue ?? "").text,
+                    })),
+                  }
+                : {}),
           }));
         }
 

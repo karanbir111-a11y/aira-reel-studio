@@ -487,6 +487,14 @@ const HINGLISH_CONTRACT = `# HOW THE DIALOGUE GETS PRONOUNCED
 The renderer reads 'dialogue' with ENGLISH letter rules and does not know which words
 are Hindi. Spelling is the only control over pronunciation. These are requirements.
 
+- Write every line EXACTLY as it should sound. Do not use the usual romanised Hindi
+  spelling - spell each Hindi word phonetically, so that someone reading it with English
+  letter rules, knowing no Hindi, says it correctly on the first try. What you write is
+  what gets said, letter for letter: no silent letters, no letters that only exist by
+  spelling convention, and no spelling that relies on knowing the Hindi word.
+- Before answering, read each line back word by word as an English speaker would. Any
+  word that would come out wrong - an extra sound, a missing one, the wrong vowel, the
+  wrong stress - gets respelled until it would come out right.
 - NEVER romanise a Hindi word as a word English already owns - the renderer says the
   English one. Use these spellings instead: "I" is "mei" and never "main"; "then/so" is
   "toh" and never "to"; "two" and "give" are "doh" and never "do"; "on/but" is "pur" and

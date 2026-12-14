@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { reviseShot } from "@/lib/claude";
+import { respellHinglish } from "@/lib/hinglish";
 import { buildFlowPackageFor } from "@/lib/flow";
 import { readDraft, writeDraft } from "@/lib/drafts";
 import { scrapeProducts, productsBrief } from "@/lib/product";
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
 
     const carousel = draft.format === "carousel";
 
-    const result = await reviseShot({
+    const revised = await reviseShot({
       concept: draft.concept,
       shotIndex,
       feedback,
@@ -58,6 +59,13 @@ export async function POST(request: Request) {
       language: draft.language ?? draft.concept.language ?? "hinglish",
       format: draft.format,
     });
+
+    // Same as at generation: the revised line is stored the way it is spoken.
+    const language = draft.language ?? draft.concept.language ?? "hinglish";
+    const result =
+      draft.speaking && language === "hinglish"
+        ? { ...revised, dialogue: respellHinglish(revised.dialogue).text }
+        : revised;
 
     if (!result.applied) {
       return NextResponse.json({ ...result, saved: false });
