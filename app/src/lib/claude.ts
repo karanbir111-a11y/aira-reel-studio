@@ -514,6 +514,27 @@ are Hindi. Spelling is the only control over pronunciation. These are requiremen
 - Latin script only. Devanagari renders as garbled glyphs further down the pipeline.`;
 
 /**
+ * Clearing the dialogue fields is not enough to keep a shot silent. The model
+ * still reaches for speech words to describe a gesture - "wags her finger to
+ * say a clear, playful 'no'" - and Veo reads "say" and a quoted word as a line
+ * to speak, so she talks in a reel that was meant to have no voice.
+ */
+const SILENT_ON_CAMERA = `# SHE NEVER SPEAKS ON CAMERA
+
+The renderer makes her talk whenever any field suggests speech, so these apply to EVERY
+field - visualPrompt, camera, delivery, ambience and sfx - not only to 'dialogue':
+- Never use a word for speaking or vocalising about her: say, says, speak, tell, ask,
+  answer, call out, exclaim, shout, whisper, mouth, name, announce, sing, laugh aloud,
+  or anything like them. Not even figuratively, and not to describe a gesture.
+- Never put a word or phrase in quotation marks.
+- Describe what she communicates physically, as the movement itself: "wags her index
+  finger side to side with a playful smile", not "wags her finger to say no"; "nods
+  firmly", not "agrees"; "points at the coat and raises her eyebrows", not "tells us
+  about the coat".
+- Her lips stay closed or in a smile. The meaning of each beat has to come from her
+  gestures, her expression, the framing and the edit.`;
+
+/**
  * Says which language the spoken words are in. Only used when something is
  * spoken; the Hinglish pronunciation rules are a separate block, because they
  * only apply when Veo, not a TTS voice, is the one saying the line.
@@ -575,6 +596,7 @@ function personaContract(
 
   return [
     base,
+    speaking ? "" : SILENT_ON_CAMERA,
     audio === "none" ? "" : languageContract(language, audio),
     // The pronunciation rules exist for Veo's English-trained speech stack.
     speaking && language === "hinglish" ? HINGLISH_CONTRACT : "",
@@ -1030,7 +1052,7 @@ export async function reviseShot(req: ReviseRequest): Promise<ReviseResult> {
     // Without this the model reads the dialogue field as a gap to fill and
     // writes her a line in a reel that was deliberately voiceless.
     !carousel && !speaking
-      ? `# SHE DOES NOT SPEAK\n\nThis reel has no on-camera dialogue. Keep 'dialogue' and 'delivery' as empty strings.`
+      ? `${SILENT_ON_CAMERA}\n\nThis reel has no on-camera dialogue. Keep 'dialogue' and 'delivery' as empty strings.`
       : "",
   ]
     .filter(Boolean)

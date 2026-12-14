@@ -195,6 +195,17 @@ export function preservationBlock(opts: {
     );
   }
 
+  // Only when the caller says so: a reroll that does not know the audio mode
+  // must not be told she is silent.
+  if (target === "video" && speaking === false) {
+    parts.push(
+      `SILENT ON CAMERA. She does not speak at any point in this shot. Her lips stay ` +
+        `closed or relaxed in a smile, and everything she communicates comes through her ` +
+        `gestures and facial expression. The only sound is the ambient soundscape and the ` +
+        `sounds her actions make.`
+    );
+  }
+
   if (target === "video") {
     // Phrased as what the shot IS rather than as a stack of "do not"s. Veo's
     // guide asks for exclusions carried inside a positive description of the
