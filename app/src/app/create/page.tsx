@@ -1078,7 +1078,8 @@ export default function CreatePage() {
                         </p>
                       ) : null}
 
-                      {carousel ? null : editing ? (
+                      {/* A voiceless reel renders with no audio, so it has no soundscape to edit. */}
+                      {carousel || concept.audio === "none" ? null : editing ? (
                         <>
                           <Input value={s.ambience ?? ""}
                             placeholder="Ambient noise — the room's soundscape (fill this in on every shot)"
@@ -1114,7 +1115,7 @@ export default function CreatePage() {
                           has failed here with "Audio generation failed" was a clip that
                           described no sound at all. Drafts written before the field
                           existed land here too, which is exactly when it is useful. */}
-                      {!carousel && !editing && !(s.ambience ?? "").trim() && (
+                      {!carousel && concept.audio !== "none" && !editing && !(s.ambience ?? "").trim() && (
                         <p className="text-xs text-yellow-400">
                           No ambient noise set — the renderer&rsquo;s audio pass has failed on
                           clips that describe no sound. Edit the shot to add one.

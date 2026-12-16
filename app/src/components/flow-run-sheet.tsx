@@ -200,6 +200,18 @@ export function FlowRunSheet({ flow, concept, draftId, shots, onDraftChange }: P
           , so the block here is a belt-and-braces extra rather than a required paste.
         </p>
 
+        {/* Flow's audio pass fails on shots that ask for next to no sound, and
+            a voiceless reel is mostly those. Its clip audio is only room tone
+            under the music bed, so nothing is lost by turning it off. */}
+        {!carousel && concept.audio === "none" && (
+          <p className="text-xs rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+            <span className="font-medium">Voiceless reel:</span> before rendering, switch Flow&apos;s
+            settings to return <span className="font-medium">silent videos</span>. Flow&apos;s audio
+            step often fails on a shot with no speech (&ldquo;Audio generation failed&rdquo;), and
+            the music bed is added at assembly anyway.
+          </p>
+        )}
+
         <div className="flex items-start gap-4">
           {flow.characterImageUrl && (
             /* eslint-disable-next-line @next/next/no-img-element */

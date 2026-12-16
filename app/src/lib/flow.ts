@@ -1,6 +1,12 @@
 import fs from "fs";
 import path from "path";
-import { readCharacter, characterVisualBlock, characterVoiceBlock, preservationBlock } from "./character";
+import {
+  readCharacter,
+  characterVisualBlock,
+  characterVoiceBlock,
+  preservationBlock,
+  VOICELESS_BLOCK,
+} from "./character";
 import { redactTerms, personaReferences } from "./video/produce";
 import { scrapeProducts, productsVisualBrief, redactionTerms } from "./product";
 import { respellHinglish } from "./hinglish";
@@ -61,6 +67,7 @@ export function buildFlowPackage(opts: {
   const carousel = format === "carousel";
   const character = readCharacter();
   const speaking = concept.scenes.some((s) => (s.dialogue ?? "").trim());
+  const voiceless = !carousel && concept.audio === "none";
   // Older concepts carry no language, and every one of them was Hinglish.
   const language = concept.language ?? "hinglish";
 
@@ -78,6 +85,7 @@ export function buildFlowPackage(opts: {
     product: safeProduct?.text,
     productImages: productImages.length,
     speaking,
+    voiceless,
     language,
   });
   const burnsInText = carousel && slideTextMode === "embedded";
@@ -187,6 +195,9 @@ export function buildFlowPackage(opts: {
       videoPrompt: carousel
         ? undefined
         : [
+            // A voiceless reel opens with its zero-audio instruction, ahead of
+            // everything else in the prompt.
+            voiceless ? VOICELESS_BLOCK : "",
             `SHOT ${i + 1} OF ${concept.scenes.length}`,
             // Cinematography first, then the scene. Veo's guide puts the shot
             // before the subject, and the framing line rides with it because
@@ -212,9 +223,11 @@ export function buildFlowPackage(opts: {
             // pass. Naming the soundscape is not decoration: a clip that asks
             // for no sound at all is the case where that pass has been seen to
             // fail outright, taking the whole generation with it.
+            // A voiceless reel asks for zero audio, so naming a soundscape
+            // would contradict it.
             [
-              ambience.text ? `Ambient noise: ${ambience.text}` : "",
-              sfx.text ? `SFX: ${sfx.text}` : "",
+              !voiceless && ambience.text ? `Ambient noise: ${ambience.text}` : "",
+              !voiceless && sfx.text ? `SFX: ${sfx.text}` : "",
             ]
               .filter(Boolean)
               .join("\n"),

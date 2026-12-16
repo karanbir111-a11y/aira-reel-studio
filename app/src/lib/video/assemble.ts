@@ -27,6 +27,29 @@ function ffmpeg(args: string[], cwd?: string): Promise<void> {
   });
 }
 
+/**
+ * True when the file carries at least one audio stream. Flow can be set to
+ * return silent videos - the way round its audio pass failing on a voiceless
+ * shot - and those clips have no audio stream at all.
+ */
+function hasAudioStream(filePath: string): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const proc = spawn("ffprobe", [
+      "-v", "error",
+      "-select_streams", "a",
+      "-show_entries", "stream=index",
+      "-of", "csv=p=0",
+      path.resolve(filePath),
+    ]);
+    let out = "";
+    proc.stdout.on("data", (d) => (out += d.toString()));
+    proc.on("error", (e) => reject(new Error(`ffprobe not runnable: ${e.message}`)));
+    proc.on("close", (code) =>
+      code === 0 ? resolve(out.trim().length > 0) : reject(new Error(`ffprobe failed on ${filePath}`))
+    );
+  });
+}
+
 export function probeDuration(filePath: string): Promise<number> {
   return new Promise((resolve, reject) => {
     const proc = spawn("ffprobe", [
@@ -271,10 +294,21 @@ export async function assembleClips(opts: {
     // Normalise each clip so concat demuxer gets a uniform stream, and strip
     // the generated audio in the same pass.
     for (let i = 0; i < clipPaths.length; i++) {
+      // A silent clip gets a silent track, so every normalised clip has the
+      // same streams: the concat below needs that, and so does the music mix,
+      // which reads the clips' audio.
+      const silentInput =
+        keepClipAudio && !(await hasAudioStream(clipPaths[i]))
+          ? ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]
+          : [];
       await ffmpeg([
         "-y",
         "-i", path.resolve(clipPaths[i]),
-        ...(keepClipAudio ? ["-c:a", "aac", "-b:a", "192k"] : ["-an"]),
+        ...silentInput,
+        ...(silentInput.length ? ["-map", "0:v:0", "-map", "1:a:0", "-shortest"] : []),
+        // One sample rate and layout for every clip, or the stream-copy concat
+        // joins mismatched audio.
+        ...(keepClipAudio ? ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"] : ["-an"]),
         "-vf", `scale=${TARGET_W}:${TARGET_H}:force_original_aspect_ratio=increase,crop=${TARGET_W}:${TARGET_H},fps=${FPS},setsar=1`,
         "-c:v", "libx264",
         "-pix_fmt", "yuv420p",

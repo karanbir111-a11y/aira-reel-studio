@@ -4,7 +4,7 @@ import { assembleReel, assembleClips, probeDuration, type SceneAsset } from "./a
 import { synthesizeVoiceover } from "./tts";
 import { generateSceneImage } from "./visuals";
 import { generateClip, CLIP_SECONDS } from "./omni";
-import { readCharacter, preservationBlock } from "../character";
+import { readCharacter, preservationBlock, VOICELESS_BLOCK } from "../character";
 import type { ConceptGeneration, VideoConcept } from "../types";
 
 export interface ProduceResult {
@@ -246,6 +246,7 @@ export async function producePersonaReel(opts: {
   const locks = preservationBlock({
     character,
     speaking,
+    voiceless: concept.audio === "none",
     language: concept.language ?? "hinglish",
   });
 
@@ -294,6 +295,7 @@ export async function producePersonaReel(opts: {
     const firstFrame = storyboardPaths?.[i];
     await generateClip({
       prompt: [
+        concept.audio === "none" ? VOICELESS_BLOCK : "",
         visual.text,
         line.text ? `She looks at the camera and says: "${line.text}"` : "",
         locks,

@@ -570,9 +570,8 @@ function personaContract(
   'dialogue' and 'delivery' field as an empty string, and set voiceoverScript to an empty
   string. The story has to land through what she does, the framing and the music alone,
   so make each shot's action carry its beat unmistakably.
-- Still fill in 'ambience' on every shot, and 'sfx' where the action makes a sound: a
-  silent shot is the one that most needs its soundscape named, because the renderer's
-  audio pass fails when a clip asks for no sound at all.
+- The clips are rendered with no audio at all. Leave 'ambience' and 'sfx' as empty
+  strings on every shot - this overrides the rules below that ask for them.
 - musicMood matters more than usual here, since the music carries the pacing. Be specific.`
     : speaking
     ? `- She SPEAKS TO CAMERA. Give every scene a 'dialogue' line: the exact words she says,
@@ -1052,7 +1051,10 @@ export async function reviseShot(req: ReviseRequest): Promise<ReviseResult> {
     // Without this the model reads the dialogue field as a gap to fill and
     // writes her a line in a reel that was deliberately voiceless.
     !carousel && !speaking
-      ? `${SILENT_ON_CAMERA}\n\nThis reel has no on-camera dialogue. Keep 'dialogue' and 'delivery' as empty strings.`
+      ? `${SILENT_ON_CAMERA}\n\nThis reel has no on-camera dialogue. Keep 'dialogue' and 'delivery' as empty strings.` +
+        (concept.audio === "none"
+          ? ` It is also rendered with no audio at all, so keep 'ambience' and 'sfx' as empty strings too - this overrides the rule above about never returning an empty ambience.`
+          : "")
       : "",
   ]
     .filter(Boolean)

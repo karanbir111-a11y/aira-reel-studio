@@ -62,6 +62,23 @@ export function characterVisualBlock(c: CharacterIdentity): string {
 }
 
 /**
+ * Opens every video prompt of a voiceless reel, above everything else, exactly
+ * as the operator wrote it. Placed by the prompt builders (flow.ts, produce.ts),
+ * not by preservationBlock, because it has to come first.
+ */
+export const VOICELESS_BLOCK = `ABSOLUTE SILENT VIDEO — NO SPEECH OR AUDIO
+Generate a completely silent video. Aira must NOT speak, talk, whisper, narrate, sing, or produce any vocal sounds at any point.
+
+* No dialogue, no random generated conversations, no voiceover, no narration.
+* Her expressions must be communicated exclusively through natural facial expressions, smile, eye movements, head movements, and hand gestures.
+* She may smile naturally
+AUDIO PRIORITY: ZERO AUDIO. SILENCE ONLY.
+This is a visual-only cinematic video. Do not generate or infer any spoken dialogue from the character or the scene.
+
+
+NOTE: Use Aira as the character and the images as the references. Dont change her face or her features.`;
+
+/**
  * Voice identity, for video prompts only.
  *
  * The saved speaking style names her language mix, so an English reel drops
@@ -100,6 +117,12 @@ export function preservationBlock(opts: {
    */
   productImages?: number;
   speaking?: boolean;
+  /**
+   * A voiceless reel: no speech and no audio at all. Leaves out the
+   * silent-on-camera lock, whose "the only sound is the ambience" would
+   * contradict VOICELESS_BLOCK - which the caller puts at the top of the prompt.
+   */
+  voiceless?: boolean;
   /** What she speaks when speaking is true. Defaults to "hinglish". */
   language?: SpokenLanguage;
   /**
@@ -119,8 +142,8 @@ export function preservationBlock(opts: {
   textInFrame?: boolean;
 }): string {
   const {
-    character, product, productImages = 0, speaking, language = "hinglish",
-    target = "video", textInFrame = false,
+    character, product, productImages = 0, speaking, voiceless = false,
+    language = "hinglish", target = "video", textInFrame = false,
   } = opts;
 
   const parts: string[] = [
@@ -195,9 +218,11 @@ export function preservationBlock(opts: {
     );
   }
 
-  // Only when the caller says so: a reroll that does not know the audio mode
-  // must not be told she is silent.
-  if (target === "video" && speaking === false) {
+  // A voiceless reel's silence is stated by VOICELESS_BLOCK at the top of the
+  // prompt, so this lock is left out for it.
+  if (target === "video" && speaking === false && !voiceless) {
+    // Only when the caller says so: a reroll that does not know the audio mode
+    // must not be told she is silent.
     parts.push(
       `SILENT ON CAMERA. She does not speak at any point in this shot. Her lips stay ` +
         `closed or relaxed in a smile, and everything she communicates comes through her ` +

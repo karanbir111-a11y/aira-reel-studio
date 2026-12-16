@@ -305,7 +305,11 @@ export async function POST(request: Request) {
             ...(audio === "none"
               ? {
                   voiceoverScript: "",
-                  scenes: c.scenes.map((s) => ({ ...s, dialogue: "", delivery: "" })),
+                  // No audio at all: a soundscape left here would be read
+                  // as one to render.
+                  scenes: c.scenes.map((s) => ({
+                    ...s, dialogue: "", delivery: "", ambience: "", sfx: "",
+                  })),
                 }
               : audio === "speaks" && language === "hinglish"
                 ? {
